@@ -1,0 +1,67 @@
+/* LatchScan: the list, a coin, a wallet. Builds on paper.css. */
+.sc-body{padding-top:34px;padding-bottom:90px}
+.sc-bar{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;margin:0 0 18px}
+.sc-sort,.sc-tf{display:flex;flex-wrap:wrap;border:1px solid var(--line-2)}
+.sc-sort button,.sc-tf button{border:0;border-right:1px solid var(--line-2);background:transparent;padding:10px 14px;font:500 11px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--fg2);cursor:pointer}
+.sc-sort button:last-child,.sc-tf button:last-child{border-right:0}
+.sc-sort button[aria-pressed=true],.sc-tf button[aria-pressed=true]{background:var(--ink);color:var(--accent-ink)}
+.sc-tf button{padding:7px 10px}
+.sc-find{flex:1;min-width:240px;max-width:420px}
+.sc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sc-table{min-width:880px}
+.trades .r{text-align:right}
+.trades td+td,.trades th+th{padding-left:14px}
+.sc-table td{vertical-align:middle}
+.sc-table tbody tr{cursor:pointer}
+.sc-table tbody tr:hover td{background:var(--field)}
+.sc-coin{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--fg)}
+.sc-coin .av{width:34px;height:34px;flex:none;color:var(--ink)}
+.sc-coin .av svg,.sc-coin .av img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.sc-coin b{font:400 19px/1.1 var(--f-serif)}
+.sc-coin small{display:block;color:var(--fg3);font-size:11px}
+.up{color:var(--ink)} .dn{color:var(--no)}
+.sc-tag{display:inline-block;border:1px solid var(--line-2);padding:2px 6px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--fg2)}
+.sc-back{color:inherit;text-decoration:none;border-bottom:1px solid currentColor}
+.sc-addr{font:12.5px var(--f-mono);color:var(--fg3)!important;margin:6px 0 0!important;word-break:break-all}
+.sc-addr a{color:inherit}
+.sc-links{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px!important;font:12px var(--f-mono)}
+.sc-links:empty{display:none}
+.sc-links a{color:var(--ink);text-decoration:none;border-bottom:1px solid currentColor}
+.sc-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;flex-wrap:wrap}
+.sc-h h2{margin:0!important}
+.sc-chart{border:1px solid var(--line-2);padding:12px 12px 8px;min-height:120px}
+.sc-chart svg{display:block;width:100%;height:auto;font:11px var(--f-mono);overflow:visible}
+.sc-holders{list-style:none;margin:0;padding:0;font:12.5px var(--f-mono)}
+.sc-holders li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.sc-holders li>span:first-child{color:var(--fg3)}
+.sc-holders .bar{grid-column:2/4;height:3px;background:var(--line);margin-top:-3px}
+.sc-holders .bar i{display:block;height:100%;background:var(--ink)}
+.sc-holders a{color:var(--fg);text-decoration:none}
+.sc-holders a:hover{color:var(--ink)}
+.sc-form{display:flex;flex-direction:column;gap:14px}
+.trades a{color:inherit;text-decoration:none;border-bottom:1px dotted var(--fg3)}
+.trades a:hover{color:var(--ink)}
+.empty{color:var(--fg3);padding:18px 0}
+@media (max-width:640px){.sc-find{min-width:100%}.sc-sort{width:100%}.sc-sort button{flex:1;padding:10px 6px;font-size:10px}}
+.trades td,.trades th{white-space:nowrap}
+.grid2>*{min-width:0} /* wide tables scroll inside their box instead of widening the page */
+/* chains */
+.sc-chains{display:flex;flex-wrap:wrap;gap:0;margin-top:26px;border-bottom:1px solid var(--line-2)}
+.sc-chains a{padding:10px 16px 11px;font:500 12px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fg2);text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.sc-chains a:hover{color:var(--fg)}
+.sc-chains a[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.sc-chains a small{margin-left:6px;color:var(--fg3);font-size:10.5px;letter-spacing:.04em}
+.sc-src{font:11px/1.6 var(--f-mono);color:var(--fg3);margin:16px 0 0}
+.sc-src a{color:inherit}
+.sc-tag.latch{border-color:var(--ink);color:var(--ink)}
+.coin-av img{width:78px;height:78px;border-radius:50%;object-fit:cover}
+@media (max-width:640px){.sc-chains{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.sc-chains a{padding:10px 11px;flex:none}}
+.sc-finds{list-style:none;margin:0;padding:0}
+.sc-finds li{border-top:1px solid var(--line);padding:12px 0}
+.sc-finds li:first-child{border-top:0;padding-top:0}
+.sc-finds b{font:400 20px var(--f-serif)}
+.sc-finds p{margin:4px 0 6px;font-size:14px;color:var(--fg)}
+.sc-finds small{display:block;font:11px/1.55 var(--f-mono);color:var(--fg3)}
+.sc-finds a{color:var(--ink)}
+.sc-tag.sev-high{border-color:var(--no);color:var(--no)}
+.sc-tag.sev-medium{border-color:var(--ink);color:var(--ink)}

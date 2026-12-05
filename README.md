@@ -1,0 +1,119 @@
+<p align="center"><a href="https://latchedpad.com"><img src="media/latch-header.png" alt="Latch: rules written into the coin" width="100%"></a></p>
+
+# Latch
+
+Latch is a token launchpad on Elysium (chain 99901, native HYPE). A creator writes a coin's rules into the coin at launch, and the coin's own contract checks them on every transfer. A transfer that breaks a rule fails on chain. No contract has an owner, an admin or an upgrade key: once deployed, nothing about a pad can be changed by anyone.
+
+- Site: https://latchedpad.com
+- LatchScan (every coin on Elysium, Solana, Ethereum and Robinhood Chain, with findings): https://latchedpad.com/scan
+
+## Status
+
+Updated 2026-12-05. This section changes as each step lands.
+
+**Live on Elysium mainnet**
+- Launchers v1 to v4. New coins launch on LatchPadV4: rules by stage, up to five payees, holder drops.
+- The Latch Hub: locks, a lock marketplace, a rising floor, loans against locked coins, alliances.
+- LatchBuyback, LatchDrop, LatchZap and LatchScan.
+- The post-quantum vault factory, the vault implementation and the canary (deployed 2026-12-05). The offline signer in `pq/dist/` points at them, and building it from this repository gives the same file (SHA-256 `eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b`). The launch page offers it, so a creator can have their fee share paid to a vault.
+- Signed site releases: each release of latchedpad.com is signed with Ed25519 and ML-DSA-65 (`release/README.md` shows how to check the live site).
+
+**Finishing v5** (built and tested; two internal reviews each, `audits/15` to `audits/19`, every finding fixed)
+- [x] LMS verifier, vault, vault factory and canary on mainnet
+- [x] Offline signer pointed at the live factory, and offered on the launch page
+- [x] LatchScan's vault feed
+- [x] Signed release of the site
+- [ ] Latch's own vault, which receives Latch's fee share on v5
+- [ ] LatchPadV5 and LatchBuybackV2 on mainnet, with Latch's vault as treasury
+- [ ] The runner sends buyback HYPE to LatchBuybackV2, which runs without a key
+- [ ] LatchScan indexes v5 coins
+- [ ] latchedpad.com launches new coins on v5
+
+The deploy commands are in `ops/DEPLOY-PQ.md`.
+
+## What a launch can do
+
+- **Rules by stage.** Up to four market-cap stages, each with its own rules: max per transfer, wallet cap (fixed or ramping), opening time, trading hours, trading days, holder lock-up, whole lots, wallets only, allowlist, and venue lock.
+- **Payees.** Up to five wallets share the creator fee, plus referrals and a loyalty fee.
+- **Holder drops.** Part of the supply can go to LATCH holders, fixed by a snapshot at launch and claimed against a Merkle root (LatchDrop). The launch page rebuilds the list from the chain before the creator signs.
+- **The Latch Hub.** Locks, a marketplace for locks, a rising floor, loans against locked coins, buybacks and alliances, for any token.
+- **LatchBuyback.** Latch's public buyback wallet: buys LATCH every 15 minutes, burns 25% hourly and shares 25% with holders of 100k+ LATCH.
+
+<p align="center"><img src="media/latch-collage.jpg" alt="Stills from the Latch films: stages, the fee split, holder drops, Snowball, the Hub, the vault, pairing, a stage unlocking, the tests" width="100%"></p>
+<p align="center"><sub>From the films. Top: stages, the fee split, holder drops. Middle: Snowball, the Hub, a vault. Bottom: pairing, a stage unlocking, the tests.</sub></p>
+
+## Live contracts (Elysium mainnet)
+
+| Contract | Address |
+|---|---|
+| LatchPadV4 (current launcher) | `0x5b6eEDE9709c75aaD9472df0Be4c0D7252DC0513` |
+| LatchPadV4Ext | `0x347D453fCBc24B8adA1763435e80bd4a0708158D` |
+| LatchDrop | `0x1d49cc8757DF09D83f2Bfcc953E10F9E7290B2F8` |
+| LatchZap (v4) | `0x7A3682eA8697eED4c4e0Ca02628146B5Ec1B55A5` |
+| LatchPadV3 | `0x0595bB44C6f545AB371b475093303DB2377c2711` |
+| LatchPadV3 (earlier, holds Latch Coin) | `0x217C04C8CfFEBd4621d62B882Bac2F2354F9e736` |
+| LatchPadPair | `0x0670905cdeEbc82670b167115f9A2c5d0339BE67` |
+| LatchPadSnowball | `0xe509b40f366593E8B94c1273BF5A496E5337f9AA` |
+| LatchPad (v1) | `0x587Fdf18E66eC6249270217a8d887bd4c83D38F9` |
+| LatchHub | `0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b` |
+| LatchLocks | `0x55322952f89652732DcE7E11cb6146e36Fcb376c` |
+| LatchLend | `0x41bf3438D408398bcAE9789F87fCC9df6e21B086` |
+| LatchAlliances | `0x22C40949c24175D955f2c3d99f5dd164BC144464` |
+| LatchBuyback | `0x7DB4dd799Ee75764Ab19Cf6f7F3b360ad39740A0` |
+| LATCH token | `0x6940e31950470d61731a79bd0C9aA556b4Aa8EF4` |
+| LatchPQVaultFactory | `0x945b894957C214617BB7335f9AFc13d1238F6a9a` |
+| LatchPQVault (implementation) | `0x0Cbf66543c8015994842CEbB905B7150C09baF70` |
+| LatchCanary | `0xc7CC390125b70955ae372BaA85a521D3E25B6240` |
+
+## Layout
+
+```
+evm/contracts/   Solidity: pads, tokens, rule modules, Hub, locks, loans, alliances, buyback, drops, zap
+evm/test/        unit tests and mainnet-fork tests
+evm/scripts/     deploy, runner (keeps coins on schedule), keeper, shared safety checks (guard.mjs)
+app/             the site (ES modules, bundled with esbuild; no runtime CDN scripts)
+scan/            LatchScan: Latch index API, multichain market indexer, findings memory
+release/         release manifest signing (Ed25519 + ML-DSA-65; public keys in pubkeys.json) and how to verify the live site
+ops/             deploy-key watcher, integrity monitor, deploy steps
+tools/           recompute and test a holder-drop list from the chain
+build/           the site's lockfile (npm ci); two builds from one commit produce identical files
+```
+
+## Operational security
+
+- The deploy key is fixed as treasury on the pads and LatchLocks and as LatchBuyback's distributor. It is stored encrypted, and the key that unlocks it is kept off that host. The runner pays gas from its own key and uses the deploy key only for those two roles while it is unlocked. A watcher alerts on any deploy-key transaction the runner did not log first.
+- The runner cross-checks hub price snapshots and liquidations across RPCs before acting, and the keeper checks a pool's slot0 against the expected price before adding liquidity or swapping.
+- The launch page re-checks every holder-drop list (sum, order, Merkle root and every share against LATCH held at the snapshot block) before the wallet prompt opens. `node tools/recompute-drop.mjs <root>` runs the same check on your machine.
+- Releases of the site are built to be listed file by file and signed with Ed25519 and ML-DSA-65 (`release/`). The signing keys were made on 2026-12-04 on a host other than the web host. `release/pubkeys.json` holds the public keys, and `release/README.md` shows how to check the live site against them, using the signed manifest at `/release/manifest.json`.
+- An integrity monitor on a second host records TLS, certificate, headers, open ports and every served file every 15 minutes.
+
+## For auditors
+
+`AUDIT.md` maps each part of Latch to its source file and line, lists the tests, and explains the fixed roles. The internal security reviews are in `audits/`. `node tools/check-no-admin.mjs` checks the source and every deployed address for owner, admin, upgrade, `selfdestruct` and `delegatecall` patterns.
+
+## Run the tests
+
+```
+cd evm && npm ci && node scripts/compile.mjs && node --test test/*.test.mjs
+cd ../pq && npm ci && npm test
+```
+
+`pq/` is the post-quantum vault (RFC 8554 LMS verifier, vault factory, vault, canary). Each test file starts its own private chain; nothing touches mainnet.
+
+## Post-quantum protection
+
+Status: the vault factory, vault implementation and canary are on mainnet (addresses above). v5, which lets coins treat vaults as wallets, is the next step (see Status). Each part had two internal reviews before going live, and every finding is fixed (the vault and signer: `audits/15` to `audits/17`; v5 and the ports: `audits/18` and `audits/19`, an attack review with working exploits in `audits/poc/`). The reviews are run by an AI reviewer separate from the code's author; none is an outside audit firm.
+
+What it is:
+- A vault for creator fees (`pq/`). Moving anything out needs a signature under LMS (RFC 8554), using `LMS_SHA256_M32_H10`, a parameter set listed in NIST SP 800-208. A vault's key is 1,024 one-time keys; the vault records each one used and refuses it again.
+- Sealed vaults: nothing leaves without that signature. Guarded vaults: a withdrawal requested with the owner's normal wallet waits at least 48 hours, and one LMS signature cancels it and seals the vault. If nobody acts within the delay, it goes through.
+- v5 coins (`evm/contracts/LatchTokenV5.sol`) count these vaults as wallets, so a vault can hold a coin, earn holder payouts and receive drops. v5 goes live in the steps under Status.
+
+What it does not cover:
+- Ordinary wallets still sign with ECDSA. A large enough quantum computer could forge those signatures. Only what sits in a vault is behind LMS.
+- Every transaction on Elysium is still sent and paid for by an ECDSA account; any funded account can relay a vault's signature and gains no power over the vault by doing so.
+- The offline signer (`pq/signer`) is software. SP 800-208 also requires key and signature generation in a hardware module that does not export secret keys; this signer does not meet that requirement.
+
+Why it matters: LMS rests on SHA-256 alone, with no elliptic curves and no lattices. On an EVM chain, every account that has sent a transaction has published its public key, which is what a quantum attacker would start from. NIST IR 8547 plans to deprecate elliptic-curve signatures after 2030 and disallow them after 2035. pqc101.com (https://pqc101.com) is a good plain-language primer on these topics.
+
+The full design, its limits and what is still being worked on are in `WRITEUP.md` section 4.

@@ -1,0 +1,13 @@
+{
+  "chainId": 99901,
+  "pad": "0x587fdf18e66ec6249270217a8d887bd4c83d38f9",
+  "tokenImplementation": "0x19b37c8d078a0553b7794c221cf3cf8939998f83",
+  "deployedAtBlock": 14856357,
+  "params": {
+    "feeBps": 100,
+    "maxCreatorShareBps": 5000,
+    "minVirtual": "5000000000000000000",
+    "maxVirtual": "500000000000000000000",
+    "launchFee": "100000000000000000"
+  }
+}

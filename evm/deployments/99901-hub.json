@@ -1,0 +1,21 @@
+{
+  "chainId": 99901,
+  "hub": "0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b",
+  "locks": "0x55322952f89652732DcE7E11cb6146e36Fcb376c",
+  "lend": "0x41bf3438D408398bcAE9789F87fCC9df6e21B086",
+  "alliances": "0x22C40949c24175D955f2c3d99f5dd164BC144464",
+  "deployedAtBlock": 15249593,
+  "txs": {
+    "hub": "0x29a00b692902f4052bc5f6482d2d05cd98b69cf616ec49f6bda45fbdc2c4b452",
+    "locks": "0x62860e9f4be6060ac58de87ed9585b25def156fb9807deb5c506ad9c76d71707",
+    "lend": "0x62507b1750b183e0056a7e0aaf254023e6c2ff59443636c41d2ab9eff9244d3c",
+    "alliances": "0x5641f01829e7d3251fa699ea498614faf035bfecfc117a81f67934f25e1b9ffe"
+  },
+  "treasury": "0xA37a48C9e395760ffA1d142576d927A4949Acf1f",
+  "wiring": {
+    "whype": "0xbA876237B0F021A6c6D852d6c26E107997cC5E81",
+    "v3Factory": "0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f",
+    "v4PoolManager": "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1",
+    "trustedHook": "0x6b1216A40B65c83e9c9e18a562C446697B8cf8EC"
+  }
+}

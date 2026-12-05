@@ -1,0 +1,15 @@
+# Deploy-key watcher (prepared for the operator; install with: cp ops/latch-watch-deployer.service /etc/systemd/system/ &&
+# systemctl daemon-reload && systemctl enable --now latch-watch-deployer). Put the alert URL in /srv/latch-alert.env:
+#   ALERT_NTFY=https://ntfy.sh/<a long random topic>     and/or     ALERT_WEBHOOK=<Slack or Discord webhook URL>
+[Unit]
+Description=Latch deploy-key watcher (alerts on any deploy-key transaction the runner did not log)
+After=network-online.target
+[Service]
+WorkingDirectory=/srv/latch
+ExecStart=/usr/bin/env node ops/watch-deployer.mjs
+Environment=TXLOG=/srv/latch/runner-txlog.jsonl
+EnvironmentFile=-/srv/latch-alert.env
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

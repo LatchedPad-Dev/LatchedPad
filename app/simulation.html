@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latch simulation · run a launch with your rules and without</title>
+<meta name="description" content="Pick a coin's rules and a crowd of traders. The same crowd trades the coin twice, once with your rules and once with none, so you can see what each rule changes for snipers, flippers, holders and the creator.">
+<meta property="og:title" content="Latch simulation · run a launch twice">
+<meta property="og:description" content="The same crowd trades your coin with your rules and without them. See what each rule changes.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/sim.css">
+<script type="module" src="dist/simulation.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k">Simulation · runs in your browser</p>
+    <h1 style="margin:0">Run a launch <em>twice</em>.</h1>
+    <p style="margin-top:12px">Pick a coin's rules and a crowd of traders. The same crowd trades the coin twice from the same random draws, once with your rules and once with none, so every difference you see comes from the rules.</p>
+    <div class="sim-presets" role="group" aria-label="Start from">
+      <span>Start from</span>
+      <button type="button" data-preset="v4">Latch v4 defaults</button>
+      <button type="button" data-preset="snipers">Sniper fee and caps</button>
+      <button type="button" data-preset="holders">Holder rewards</button>
+      <button type="button" data-preset="slow">Slow and steady</button>
+      <button type="button" data-preset="strict">Everything strict</button>
+      <button type="button" data-preset="none">No rules</button>
+    </div>
+  </div>
+
+  <div class="wrap sim-grid">
+    <!-- settings -->
+    <form id="cfg" class="sim-cfg" autocomplete="off">
+      <section class="panel">
+        <h2>The crowd</h2>
+        <p class="sub">Who turns up, what they bring and how long they stay.</p>
+        <label class="sim-r"><span>Traders</span><input type="range" name="traders" min="20" max="2000" step="10"><output></output></label>
+        <label class="sim-r"><span>Snipers</span><input type="range" name="snipers" min="0" max="40" step="1"><output></output></label>
+        <label class="sim-r"><span>Wallets per sniper</span><input type="range" name="sniperWallets" min="1" max="6" step="1"><output></output></label>
+        <label class="sim-r"><span>Flippers, % of traders</span><input type="range" name="flippers" min="0" max="100" step="5"><output></output></label>
+        <label class="sim-r"><span>Holders keep it, hours</span><input type="range" name="holdHours" min="1" max="168" step="1"><output></output></label>
+        <label class="sim-r"><span>HYPE the crowd brings</span><input type="range" name="hype" min="5" max="1000" step="5"><output></output></label>
+        <div class="row">
+          <label class="field"><span>Run for</span><select name="hours"><option value="1">1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></label>
+          <label class="field"><span>Curve depth</span><select name="depth"><option value="10">10 HYPE · moves fast</option><option value="30">30 HYPE · balanced</option><option value="100">100 HYPE · moves slowly</option></select></label>
+        </div>
+        <div class="sim-seed"><span>Crowd No. <b id="seed-n">—</b></span><button type="button" class="btn ghost" id="reseed">New crowd</button></div>
+      </section>
+
+      <section class="panel">
+        <h2>The rules</h2>
+        <p class="sub">The same rules a coin can launch with on Latch v4. A rule with a stage switches off when the coin reaches it.</p>
+        <ul class="sim-rules" id="rules"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>Fee and stages</h2>
+        <p class="sub">The trading fee, where it goes, and the market cap marks where it steps down. A mark counts once the market cap has held it for 10 minutes.</p>
+        <div class="row">
+          <label class="field"><span>Fee at launch, %</span><input type="number" name="feePct" min="0.1" max="3" step="0.05"></label>
+          <label class="field"><span>To the creator, %</span><input type="number" name="creator" min="0" max="100" step="5"></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>To holders, %</span><input type="number" name="rewards" min="0" max="100" step="5"></label>
+          <label class="field"><span>Buy and burn, %</span><input type="number" name="burn" min="0" max="100" step="5"></label>
+        </div>
+        <p class="hint" id="snow-note"></p>
+        <ol class="sim-stages" id="stages"></ol>
+        <button type="button" class="btn ghost wide" id="add-stage">Add a stage</button>
+        <p class="hint" id="cfg-err" role="alert"></p>
+      </section>
+    </form>
+
+    <!-- results -->
+    <div class="sim-out" aria-live="polite">
+      <div class="sim-legend"><span class="lg-r">With your rules</span><span class="lg-n">With no rules</span><span class="sim-busy" id="busy" hidden>Running…</span><button type="button" class="sim-copy" id="copy">Copy a link to this setup</button></div>
+      <div class="stats sim-stats" id="stats"></div>
+
+      <section class="panel">
+        <div class="sc-h"><h2>Market cap</h2><span class="sim-unit">HYPE</span></div>
+        <div class="sim-chart" id="ch-mcap"></div>
+        <label class="sim-scrub"><span class="sr">Time</span><input type="range" id="scrub" min="0" max="1000" value="1000"></label>
+        <div class="sim-at" id="at"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Who holds the coin</h2>
+        <p class="sub">The share of the supply held by snipers, flippers and holders over time. The rest is in the curve, waiting to be bought.</p>
+        <div class="sim-two"><figure><figcaption>With your rules</figcaption><div id="ch-hold-r"></div></figure><figure><figcaption>With no rules</figcaption><div id="ch-hold-n"></div></figure></div>
+        <p class="sim-keys"><i class="k-sn"></i>Snipers <i class="k-fl"></i>Flippers <i class="k-ho"></i>Holders <i class="k-cu"></i>In the curve</p>
+      </section>
+
+      <section class="panel">
+        <h2>Who came out ahead</h2>
+        <p class="sub">In HYPE. Coins still held are counted at what the group would get selling them into the curve at the end.</p>
+        <div class="sc-scroll"><table class="trades sim-table" id="pnl"></table></div>
+        <p class="hint" id="pnl-note" hidden></p>
+      </section>
+
+      <section class="panel">
+        <h2>Where the fees went</h2>
+        <div class="sc-scroll"><table class="trades sim-table" id="fees"></table></div>
+      </section>
+
+      <section class="panel">
+        <h2>What the rules did</h2>
+        <ul class="rulelist" id="did"></ul>
+      </section>
+
+      <details class="panel sim-how">
+        <summary><h2>How the simulation works</h2></summary>
+        <div class="sim-how-b">
+          <p>The coin follows the maths in Latch v4's contracts. Its curve prices each trade from the HYPE in it and the coins left. The sniper fee falls in a straight line to the stage's fee, and anything it charges above that fee goes to buy the coin back and burn it. Latch takes 0.1% of volume, and the rest of the fee splits between the creator, holders, buy-and-burn and the Snowball pool. Holder rewards are paid every 30 minutes to wallets that held 1% of the circulating supply for the whole half hour. Buy-and-burn runs once an hour, up to 0.06% of the curve's HYPE each time. The loyalty fee follows the seller's buy time, blended by amount.</p>
+          <p>The crowd is a model. Snipers buy in the first seconds through several wallets and sell into the first run-up; a sniper who won't pay the fee waits for it to fall. Flippers buy, then sell on a quick gain, a loss or after about 40 minutes. Holders stay for the time you set unless the coin falls hard or runs far. People keep arriving through the run, more of them while the coin is climbing. A trade a rule refuses is tried again when the rule allows it.</p>
+          <p>Left out: the Uniswap pool next to the curve (the Snowball pot is counted and not added as liquidity), gas, the holder drop, and anything people do away from the coin. The numbers show what the rules change for one crowd; a real launch has its own.</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</main>
+</body>
+</html>

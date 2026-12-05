@@ -1,0 +1,18 @@
+# Plan INV-10: every direct transfer out of the v5 pad, the v5 token and the post-quantum vault goes through an egress
+# port. The check lists every value call, token transfer and approval and fails on a transfer outside the ports.
+# The checker's own test runs first: it must still catch every evasion review 18 found.
+name: ports
+on: [push, pull_request]
+jobs:
+  ports:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: v5 pad and token
+        working-directory: evm
+        run: npm install --no-audit --no-fund && node --test test/ports-check.test.mjs && npm run ports
+      - name: post-quantum vault
+        working-directory: pq
+        run: npm ci --no-audit --no-fund && npm run ports

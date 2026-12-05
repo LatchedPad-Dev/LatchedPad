@@ -1,0 +1,26 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "kat": "node js/kat.mjs rfc8554.txt",
+    "test": "node scripts/compile.mjs && node --test test/lms.test.mjs test/vault.test.mjs test/signer.test.mjs test/scan-vaults.test.mjs",
+    "fork": "node test/fees.fork.mjs",
+    "build:signer": "node scripts/build-signer.mjs",
+    "e2e": "node --test test/signer-page.e2e.mjs test/signer-tabs.e2e.mjs test/scan-page.e2e.mjs",
+    "runner": "node --test test/runner-vault.test.mjs",
+    "ports": "node scripts/check-ports.mjs --ports=contracts/LatchPQVault.sol --allow=claimCreatorFees,claim,withdrawCredit,unlist,consumeLeaf,leave,cancel,sign,propose,movePoolV4,movePoolV3,setSteward,withdraw,list,borrow,lock,init --exit=ILocks.withdraw,IHub.setSteward contracts/LatchPQVault.sol contracts/LatchPQVaultFactory.sol contracts/LatchCanary.sol"
+  },
+  "dependencies": {
+    "@noble/curves": "1.7.0",
+    "@noble/hashes": "1.6.1",
+    "@openzeppelin/contracts": "5.1.0",
+    "@scure/bip39": "1.4.0",
+    "hardhat": "^2.22.17",
+    "solc": "0.8.28",
+    "viem": "^2.21.55"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}

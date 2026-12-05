@@ -1,0 +1,105 @@
+/* /simulation. Builds on paper.css: hairlines, one ink for your rules, a grey for the run with none. */
+.sim-presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:26px;font:500 11px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fg2)}
+.sim-presets span{margin-right:6px}
+.sim-presets button{border:1px solid var(--fg);background:transparent;padding:8px 12px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--fg);cursor:pointer}
+.sim-presets button:hover{background:var(--field)}
+.sim-presets button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--accent-ink)}
+
+.sim-grid{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:48px;padding-top:34px;padding-bottom:90px;align-items:start}
+.sim-cfg{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow:auto;padding-right:10px;scrollbar-width:thin}
+.sim-cfg .panel:first-child{padding-top:0;border-top:0}
+.sim-r{display:grid;grid-template-columns:minmax(0,1fr) 120px 52px;align-items:center;gap:10px;padding:5px 0;font-size:14px}
+.sim-r span{color:var(--fg2)}
+.sim-r input{width:100%}
+.sim-r output{font:13px var(--f-mono);text-align:right}
+.sim-cfg .row{margin:10px 0 0}
+.sim-seed{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font:13px var(--f-mono);color:var(--fg2)}
+.sim-seed b{color:var(--fg);font-weight:500}
+.sim-seed .btn{padding:9px 12px}
+
+.sim-rules{list-style:none;margin:0;padding:0}
+.sim-rules li{border-top:1px solid var(--line);padding:12px 0}
+.sim-rule-h{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start;cursor:pointer}
+.sim-rule-h b{display:block;font:400 22px/1.1 var(--f-serif)}
+.sim-rule-h small{display:block;color:var(--fg2);font-size:13px;line-height:1.45;margin-top:3px}
+.sim-rule-p{display:none}
+.sim-rules li.on .sim-rule-p{display:block}
+.sim-rules .row{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));margin:10px 0 0}
+.sim-rules input[type=number],.sim-rules select,.sim-stages input{padding:8px 10px;font-size:14px}
+
+.sim-stages{list-style:none;margin:14px 0 12px;padding:0}
+.sim-stages li{display:grid;grid-template-columns:62px minmax(0,1fr) 84px auto;gap:10px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.sim-stages li b{font:500 12px var(--f-mono);color:var(--ink);padding-bottom:10px}
+.sim-stages button{border:0;background:none;font:12px var(--f-mono);color:var(--fg2);cursor:pointer;padding:0 0 10px;text-decoration:underline;text-underline-offset:3px}
+#cfg-err{color:var(--no)}
+
+.sim-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;font:12px var(--f-mono);color:var(--fg2)}
+.sim-legend .lg-r::before,.sim-legend .lg-n::before{content:"";display:inline-block;width:22px;height:0;border-top:2px solid var(--ink);vertical-align:middle;margin-right:8px}
+.sim-legend .lg-n::before{border-top:2px dashed var(--fg3)}
+.sim-busy{color:var(--ink)}
+.sim-copy{margin-left:auto;border:0;background:none;font:12px var(--f-mono);color:var(--ink);cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:0}
+.sim-stats{margin-top:16px}
+.sim-stats b.up{color:var(--ink)}
+.sim-vs{display:block;font:12px var(--f-mono);color:var(--fg3);margin-top:2px}
+.sim-unit{font:12px var(--f-mono);color:var(--fg3)}
+
+.sim-chart svg{display:block;width:100%;height:auto;overflow:visible;font:11px var(--f-mono)}
+.sim-chart .gl{stroke:var(--line);stroke-width:1}
+.sim-chart .ax{fill:var(--fg3)}
+.sim-chart .ln-r{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.sim-chart .ln-n{fill:none;stroke:var(--fg3);stroke-width:1.5;stroke-dasharray:5 4}
+.sim-chart .mk{stroke:var(--ink);stroke-width:1;stroke-dasharray:1 4;opacity:.7}
+.sim-chart .mk-t{fill:var(--ink);font-size:10.5px}
+.sim-chart .st{fill:var(--bg);stroke:var(--ink);stroke-width:2}
+.sim-chart .cur{stroke:var(--fg);stroke-width:1;opacity:.35}
+.sim-scrub{display:block;margin:8px 0 0 46px}
+.sim-scrub input{width:100%}
+.sim-at-t{font:500 11px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);margin:14px 0 8px}
+.sim-at-g{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+.sim-at-g h3{font:400 20px var(--f-serif);margin:0 0 6px}
+.sim-at-g dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0 0 10px;font:13px var(--f-mono)}
+.sim-at-g dt{color:var(--fg3)} .sim-at-g dd{margin:0;text-align:right}
+.sim-bar{display:flex;height:10px;border:1px solid var(--line-2);background:transparent}
+.sim-bar i{display:block;height:100%}
+
+.sim-two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.sim-two figure{margin:0}
+.sim-two figcaption{font:12px var(--f-mono);color:var(--fg2);margin-bottom:6px}
+.sim-two svg{display:block;width:100%;height:150px;border-left:1px solid var(--line-2)}
+.a-sn{fill:var(--no);background:var(--no)}
+.a-fl{fill:oklch(0.4 0.21 268 / 45%);background:oklch(0.4 0.21 268 / 45%)}
+.a-ho{fill:var(--ink);background:var(--ink)}
+.sim-two .gl{stroke:var(--line-2)}
+.sim-keys{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font:12px var(--f-mono);color:var(--fg2);margin:12px 0 0}
+.sim-keys i{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px}
+.sim-keys .k-sn{background:var(--no)} .sim-keys .k-fl{background:oklch(0.4 0.21 268 / 45%)} .sim-keys .k-ho{background:var(--ink)} .sim-keys .k-cu{border:1px solid var(--line-2)}
+.sim-table td+td,.sim-table th+th{padding-left:14px}
+.sim-table .r{text-align:right}
+.sim-table b{font-weight:500}
+#did li{grid-template-columns:72px 1fr}
+.sim-how summary{cursor:pointer;list-style:none}
+.sim-how summary::-webkit-details-marker{display:none}
+.sim-how summary h2{display:inline}
+.sim-how summary::after{content:" +";font:400 24px var(--f-serif);color:var(--ink)}
+.sim-how[open] summary::after{content:" −"}
+.sim-how-b p{color:var(--fg2);font-size:15px;max-width:46em}
+
+@media (max-width:1100px){.sim-grid{grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:32px}}
+@media (max-width:900px){
+  .sim-grid{grid-template-columns:minmax(0,1fr)}
+  .sim-cfg{position:static;max-height:none;overflow:visible;padding-right:0}
+  .sim-out{order:-1}
+}
+@media (max-width:640px){
+  .sim-grid{padding-left:16px;padding-right:16px}
+  .sim-two,.sim-at-g{grid-template-columns:1fr}
+  .sim-r{grid-template-columns:minmax(0,1fr) 110px 44px}
+  .sim-scrub{margin-left:0}
+  .sim-copy{margin-left:0}
+}
+.sim-grid>*{min-width:0} /* wide tables scroll inside their box */
+/* shared with LatchScan (scan.css isn't loaded here) */
+.sc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.sc-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;flex-wrap:wrap}
+.sc-h h2{margin:0!important}
+.trades td,.trades th{white-space:nowrap}

@@ -1,0 +1,13 @@
+# At boot, if the deploy key is locked (its unlocked copy lives in memory, so every reboot locks it), send one alert
+# so the operator unlocks it: until then the runner's two treasury duties wait. Install:
+#   cp ops/latch-locked-alert.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable latch-locked-alert
+[Unit]
+Description=Latch: alert when the deploy key is locked after a boot
+Wants=network-online.target
+After=network-online.target latch-runner.service
+[Service]
+Type=oneshot
+EnvironmentFile=-/srv/latch-alert.env
+ExecStart=/bin/bash /srv/latch/ops/locked-alert.sh
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build Latch (app/) on web-host and publish it at https://latchedpad.com
+# Bundles each page with esbuild (no CDN scripts at runtime, so it fits a
+# script-src 'self' policy). A failed build stops before anything live is touched;
+# the previous two versions are kept as /var/www/hooked.prev-*.
+#   bash deploy.sh          build + publish
+#   bash deploy.sh --local  build only, then copy app/dist back for local preview
+set -euo pipefail
+cd "$(dirname "$0")"
+HOST=web-host
+# web-host refuses SSH from some networks; hop through ops-host when a direct connection fails
+SSH="ssh"
+ssh -o ConnectTimeout=8 -o BatchMode=yes "$HOST" true 2>/dev/null || SSH="ssh -J ops-host"
+BUILD=/srv/latch-app-build
+LIVE=/var/www/hooked
+
+tar --exclude=app/dist -czf - app build pq/dist/latch-vault-signer.html pq/dist/manifest.json | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
+$SSH "$HOST" bash -s <<EOF
+set -euo pipefail
+cd $BUILD
+# exact versions from the committed lockfile; reinstalls only when the lockfile changes
+H=\$(sha256sum package-lock.json | cut -c1-64)
+if [ "\$(cat node_modules/.lockhash 2>/dev/null)" != "\$H" ]; then npm ci --silent --no-audit --no-fund && echo "\$H" > node_modules/.lockhash; fi
+cd app
+mkdir -p dist && NODE_PATH=../node_modules npx @tailwindcss/cli -i css/latch.tw.css -o dist/latch.css --minify
+npx esbuild js/pages/home-a.js js/pages/launch.js js/pages/coin.js js/pages/connect.js js/pages/scan.js js/pages/simulation.js \
+  --bundle --splitting --format=esm --platform=browser --target=es2022 --minify --legal-comments=none \
+  --outdir=dist --log-level=warning
+EOF
+if [ "${1:-}" = "--local" ]; then
+  mkdir -p app/dist
+  $SSH "$HOST" "tar -czf - -C $BUILD/app dist" | tar -xzf - -C app
+  echo "built locally: app/dist"; exit 0
+fi
+$SSH "$HOST" bash -s <<EOF
+set -euo pipefail
+cd $BUILD/app
+STAGE=\$(mktemp -d /var/www/.hooked-stage-XXXX)
+cp a.html index.html
+cp -r index.html a.html b.html c.html launch.html coin.html connect.html scan.html simulation.html css dist meta "\$STAGE"/
+mkdir -p "\$STAGE/js" && cp js/intro-gate.js "\$STAGE/js/"
+# the offline vault signer, served as one file; its hash must match the release manifest and app/js/config.js
+WANT=\$(node -e 'console.log(require("../pq/dist/manifest.json").signer.sha256)')
+GOT=\$(sha256sum ../pq/dist/latch-vault-signer.html | cut -c1-64)
+[ "\$WANT" = "\$GOT" ] || { echo "signer hash \$GOT does not match the manifest \$WANT"; rm -rf "\$STAGE"; exit 1; }
+grep -q "\$GOT" js/config.js || { echo "app/js/config.js names another signer hash"; rm -rf "\$STAGE"; exit 1; }
+cp ../pq/dist/latch-vault-signer.html "\$STAGE/"
+chmod -R a+rX "\$STAGE"
+if [ -d $LIVE ]; then mv $LIVE $LIVE.prev-\$(date +%s); fi
+mv "\$STAGE" $LIVE
+ls -1dt $LIVE.prev-* 2>/dev/null | tail -n +3 | xargs -r rm -rf
+echo "published: \$(du -sh $LIVE | cut -f1)"
+EOF
+echo "next: sign this release with  bash release/sign-release.sh  (the old manifest went with the old files)"

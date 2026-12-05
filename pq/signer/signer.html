@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src *; img-src data:">
+<title>Latch vault signer</title>
+<style>
+  :root { --ink: #16130f; --paper: #f6f2ea; --rule: #d9d1c2; --mute: #6c645a; --bad: #a3261b; --ok: #24603a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font: 600 28px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 4px; }
+  h2 { font: 600 19px/1.3 Georgia, serif; margin: 0 0 12px; padding-top: 18px; border-top: 1px solid var(--rule); }
+  .lede { color: var(--mute); margin: 0 0 24px; }
+  section { margin-bottom: 28px; }
+  label { display: block; font-size: 13px; color: var(--mute); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; font: 14px ui-monospace, Consolas, monospace; padding: 8px 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); border-radius: 2px; }
+  textarea { min-height: 90px; resize: vertical; }
+  input[type=checkbox] { width: auto; }
+  button { font: 600 14px system-ui, sans-serif; padding: 9px 16px; margin: 12px 8px 0 0; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; border-radius: 2px; }
+  button.alt { background: transparent; color: var(--ink); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .note { white-space: pre-wrap; font-size: 13px; margin-top: 10px; color: var(--ok); }
+  .note.bad { color: var(--bad); }
+  .mono { font: 13px ui-monospace, Consolas, monospace; word-break: break-all; }
+  ol.words { columns: 4; padding: 12px 16px; margin: 12px 0; border: 1px solid var(--rule); background: #fff; list-style: none; }
+  ol.words li { font: 14px ui-monospace, Consolas, monospace; padding: 2px 0; }
+  ol.words span { display: inline-block; width: 2.2em; color: var(--mute); }
+  pre { background: #fff; border: 1px solid var(--rule); padding: 10px; font-size: 12px; overflow-x: auto; }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: #fff; font-size: 13px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } ol.words { columns: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Latch vault signer</h1>
+  <p class="lede">Builds the hash-based key for a Latch vault from 24 words and signs vault actions with it. Use it on a computer that is offline. The only network use is the optional check in step 3.</p>
+
+  <section id="step1">
+    <h2>1. Your 24 words</h2>
+    <p>The words are the only copy of the key. Anyone who has them controls the vault. Write them on paper and keep it somewhere safe.</p>
+    <button id="new">Make new words</button>
+    <div id="newbox" hidden>
+      <ol class="words" id="words"></ol>
+      <label id="drillq"></label>
+      <input id="drilla" autocomplete="off" spellcheck="false">
+      <button id="drillgo">Check and continue</button>
+      <div id="drillmsg" class="note"></div>
+    </div>
+    <label for="phrase">Or type words you already have</label>
+    <textarea id="phrase" autocomplete="off" spellcheck="false"></textarea>
+    <button id="restore" class="alt">Use these words</button>
+    <div id="phrasemsg" class="note"></div>
+  </section>
+
+  <section id="step2" hidden>
+    <h2>2. Vault</h2>
+    <div class="row">
+      <div><label for="chain">Chain</label><select id="chain"><option value="99901">Elysium mainnet (99901)</option><option value="99801">Elysium testnet (99801)</option><option value="31337">Local test chain (31337)</option></select></div>
+      <div><label for="index">Vault number on this phrase</label><input id="index" type="number" min="0" value="0"></div>
+    </div>
+    <div class="row">
+      <div><label for="factory">Factory address (from the signed manifest)</label><input id="factory" spellcheck="false"></div>
+      <div><label for="impl">Implementation address (from the signed manifest)</label><input id="impl" spellcheck="false"></div>
+    </div>
+    <label for="mode">Mode</label>
+    <select id="mode">
+      <option value="locked">LOCKED: only these words can move funds</option>
+      <option value="guarded">GUARDED: a normal wallet can also move funds, after a delay that these words can veto</option>
+    </select>
+    <div id="guarded" hidden>
+      <div class="row">
+        <div><label for="owner">Owner wallet address</label><input id="owner" spellcheck="false"></div>
+        <div><label for="delay">Delay in hours (48 to 720)</label><input id="delay" type="number" min="48" max="720" value="72"></div>
+      </div>
+      <label><input id="canary" type="checkbox" checked> Lock the owner wallet out if the Latch canary fires</label>
+    </div>
+    <button id="keygen">Build key and vault address</button>
+    <div id="keymsg" class="note"></div>
+    <label>Vault address</label>
+    <div id="vault" class="mono"></div>
+    <label>Policy (the factory deploys exactly this)</label>
+    <pre id="policy"></pre>
+  </section>
+
+  <section id="step3" hidden>
+    <h2>3. Check on chain (optional, needs a network)</h2>
+    <label for="rpc">RPC address</label>
+    <input id="rpc" value="https://rpc.elysium.kinetiq.xyz" spellcheck="false">
+    <div class="row">
+      <div><label for="hfactory">Factory code hash from the manifest</label><input id="hfactory" spellcheck="false"></div>
+      <div><label for="himpl">Implementation code hash from the manifest</label><input id="himpl" spellcheck="false"></div>
+    </div>
+    <button id="check" class="alt">Check</button>
+    <div id="checkmsg" class="note"></div>
+  </section>
+
+  <section id="step4" hidden>
+    <h2>4. Sign an action</h2>
+    <p class="warn">Each signature uses one of 1024 one-time leaves. This device records the leaf before showing the signature. If a send fails, re-send the same bytes. Signing again for the same action wastes a leaf.</p>
+    <label for="kind">Action</label>
+    <select id="kind">
+      <option value="hype">Send HYPE</option>
+      <option value="erc20">Send a token</option>
+      <option value="exit">Exit: send every listed token and lock to one address</option>
+      <option value="veto">Veto: cancel all pending owner requests and lock the vault</option>
+    </select>
+    <div id="f-hype"><div class="row"><div><label for="h-to">To</label><input id="h-to" spellcheck="false"></div><div><label for="h-amt">Amount in HYPE</label><input id="h-amt"></div></div></div>
+    <div id="f-erc20" hidden>
+      <label for="e-token">Token address</label><input id="e-token" spellcheck="false">
+      <div class="row"><div><label for="e-to">To</label><input id="e-to" spellcheck="false"></div><div><label for="e-amt">Amount in the token's smallest unit</label><input id="e-amt"></div></div>
+    </div>
+    <div id="f-exit" hidden>
+      <label for="x-to">To</label><input id="x-to" spellcheck="false">
+      <label for="x-tokens">Token addresses, separated by spaces or commas</label><textarea id="x-tokens" spellcheck="false"></textarea>
+      <label for="x-locks">Lock ids, separated by spaces or commas</label><input id="x-locks" spellcheck="false">
+    </div>
+    <div class="row">
+      <div><label for="hours">Valid for (hours, at most 24)</label><input id="hours" type="number" min="0.1" max="24" step="0.1" value="1"></div>
+      <div><label for="mined">Leaves of this key used on chain (filled by step 3; type it only if you read it from the chain yourself)</label><input id="mined" type="number" min="0"></div>
+    </div>
+    <button id="sign">Sign</button>
+    <button id="burn" class="alt">Burn the pending signature</button>
+    <div id="signmsg" class="note"></div>
+    <label for="out">Transaction data. Send it to the vault address from any account.</label>
+    <textarea id="out" class="mono" readonly></textarea>
+    <button id="copy" class="alt">Copy</button>
+  </section>
+
+  <section id="step5" hidden>
+    <h2>5. Freeze codes and journal</h2>
+    <p>A freeze code lets a helper you trust cancel pending owner requests once. It cannot move funds. Give out codes in order, starting at 1.</p>
+    <div class="row">
+      <div><label for="freezen">Freeze code number (1 to 64)</label><input id="freezen" type="number" min="1" max="64" value="1"></div>
+    </div>
+    <button id="freeze" class="alt">Make freeze code</button>
+    <div id="freezemsg" class="note"></div>
+    <p>The journal records which leaves this device has used. Export it after every signature.</p>
+    <button id="export" class="alt">Export journal</button>
+    <label for="rnext">Restore on a new device: leaves used on chain (from step 3)</label>
+    <input id="rnext" type="number" min="0">
+    <button id="restorej" class="alt">Restore journal</button>
+    <div id="restoremsg" class="note"></div>
+  </section>
+</main>
+<script type="module">/*BUNDLE*/</script>
+</body>
+</html>

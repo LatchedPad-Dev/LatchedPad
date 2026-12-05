@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latch · every coin has its own rules</title>
+<meta name="description" content="Launch programmable coins on Elysium with rules enforced directly by their contracts.">
+<meta property="og:title" content="Latch · every coin has its own rules">
+<meta property="og:description" content="Launch programmable coins on Elysium with rules enforced directly by their contracts.">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<meta name="theme-color" content="#F3F1EA">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<script type="module" src="dist/home-a.js"></script>
+</head>
+<body class="home">
+<main>
+
+<!-- Opening -->
+<section id="top" class="flex min-h-[calc(100svh-3.5rem)] flex-col">
+  <div class="relative flex flex-1 flex-col lg:justify-center">
+    <div aria-hidden="true" id="hooks-wide" style="--u:min(1.45svh,0.92vw)" class="pointer-events-none absolute inset-y-0 left-1/2 hidden w-full max-w-[104rem] -translate-x-1/2 overflow-hidden lg:block"></div>
+    <div id="hooks-narrow" style="--u:min(1.5vw,0.68svh);height:calc(var(--u) * 42)" class="pointer-events-none relative shrink-0 overflow-hidden lg:hidden"></div>
+    <div class="relative z-10 mx-auto w-full max-w-[36rem] px-5 pt-8 pb-10 text-center lg:py-16 xl:max-w-[44rem]">
+      <p class="eyebrow intro-rise text-ink" style="animation-delay:.5s">Programmable coins · Elysium</p>
+      <h1 class="mt-5 font-serif text-[3.4rem] leading-[0.92] tracking-normal sm:text-7xl lg:text-[5.5rem] xl:text-[6.5rem] 2xl:text-[7.6rem]">
+        <span class="-mb-[0.14em] block overflow-hidden pb-[0.14em]"><span class="intro-line block" style="animation-delay:.65s">Every coin has</span></span>
+        <span class="-mb-[0.14em] block overflow-hidden pb-[0.14em]"><span class="intro-line block" style="animation-delay:.8s">its own <em class="text-ink">rules.</em></span></span>
+      </h1>
+      <p class="intro-rise mx-auto mt-6 max-w-md text-lg text-fg-2 md:text-xl" style="animation-delay:1s">Launch programmable coins on Elysium with rules enforced directly by their contracts.</p>
+      <div class="intro-rise mt-8 flex flex-wrap justify-center gap-3" style="animation-delay:1.15s"><a href="launch.html" class="btn">Launch a coin</a><a href="#rules" class="btn btn-ghost">Explore the rules</a></div>
+    </div>
+    <p class="eyebrow absolute bottom-6 left-10 hidden text-fg-3 lg:block">Fig. 1 · the latch<br>Opens for a pass. Holds for a refusal.</p>
+    <p class="eyebrow absolute right-10 bottom-6 hidden text-right text-fg-3 lg:block">LatchPad<br>Elysium / 99901</p>
+  </div>
+  <div class="border-t border-foreground">
+    <div class="wrap grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1.5 py-3 font-mono text-[0.72rem] md:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <p class="eyebrow text-fg-2">Transfers at the latch · live</p>
+      <p class="flex shrink-0 gap-4 whitespace-nowrap md:order-3"><span>passed <b id="feed-pass" class="font-medium text-ink">—</b></span></p>
+      <p id="feed-last" class="col-span-2 min-w-0 truncate md:col-span-1"><span class="text-fg-3">reading Elysium_</span></p>
+    </div>
+  </div>
+</section>
+
+<!-- Live strip -->
+<section id="live" aria-live="polite" class="border-y border-foreground bg-ink text-ink-foreground">
+  <dl class="mx-auto grid max-w-[90rem] grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+    <div data-slot="live-coins" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">Coins launched</dt><dd id="lv-coins" class="mt-4 overflow-hidden whitespace-nowrap font-cond text-6xl leading-[3.5rem] font-extralight">—</dd></div>
+    <div data-slot="live-rules" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">Rules in force</dt><dd id="lv-rules" class="mt-4 overflow-hidden whitespace-nowrap font-cond text-6xl leading-[3.5rem] font-extralight">—</dd></div>
+    <div data-slot="live-trades" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">Trades settled</dt><dd id="lv-trades" class="mt-4 overflow-hidden whitespace-nowrap font-cond text-6xl leading-[3.5rem] font-extralight">—</dd></div>
+    <div data-slot="live-refused" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">Transfers refused</dt><dd title="A refused transfer reverts, so the chain keeps no record of it" class="mt-4 font-mono text-sm leading-[3.5rem] opacity-80">not on chain</dd></div>
+    <div data-slot="live-fees" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">HYPE paid in fees</dt><dd id="lv-fees" class="mt-4 overflow-hidden whitespace-nowrap font-cond text-6xl leading-[3.5rem] font-extralight">—</dd><p id="lv-fees-x" class="mt-1 font-mono text-[0.72rem] opacity-70"></p></div>
+    <div data-slot="live-burned" class="min-w-0 border-ink-foreground/25 px-5 py-7 not-last:border-r max-lg:border-b md:px-7"><dt class="eyebrow opacity-70">Tokens burned</dt><dd id="lv-burn" class="mt-4 overflow-hidden whitespace-nowrap font-cond text-6xl leading-[3.5rem] font-extralight">—</dd></div>
+  </dl>
+  <p data-slot="live-note" id="lv-note" class="border-t border-ink-foreground/25 px-5 py-3 font-mono text-[0.72rem] opacity-80 md:px-7">Reading Elysium…</p>
+</section>
+
+<!-- Statement -->
+<section aria-label="The idea" class="wrap py-16 md:py-28">
+  <div class="eyebrow flex items-baseline justify-between gap-6 text-fg-2"><span class="text-ink">The idea</span><span class="text-right">Write · check · pass or refuse</span></div>
+  <p class="mt-8 font-serif text-[2.6rem] leading-[0.94] tracking-normal sm:text-7xl md:mt-12 xl:text-[8.5rem]"><span class="reveal block">Written once.</span><span class="reveal block pl-6 text-ink italic sm:pl-[14%]">Checked every time.</span><span class="reveal block">Kept by the coin.</span></p>
+</section>
+
+<!-- Explore -->
+<section id="explore" class="wrap py-14 md:py-20">
+  <header class="reveal mb-10 md:mb-14"><div class="eyebrow flex items-baseline justify-between gap-6 border-t border-foreground pt-3"><span class="shrink-0 text-ink">01 / 05</span><span class="min-w-0 text-right text-fg-2" id="ex-note">Reading Elysium</span></div><h2 class="mt-8 max-w-4xl font-serif text-[2.75rem] leading-[0.98] tracking-normal md:mt-12 md:text-6xl xl:text-[5.25rem]">Explore coins</h2></header>
+  <div id="coin-grid" data-slot="coin-grid"></div>
+</section>
+
+<!-- Rules -->
+<section id="rules" class="border-y border-foreground bg-paper-2/60 py-14 md:py-20">
+  <div class="wrap">
+    <header class="reveal mb-10 md:mb-14"><div class="eyebrow flex items-baseline justify-between gap-6 border-t border-foreground pt-3"><span class="shrink-0 text-ink">02 / 05</span><span class="min-w-0 text-right text-fg-2">Seven primitives · combine any</span></div><h2 class="mt-8 max-w-4xl font-serif text-[2.75rem] leading-[0.98] tracking-normal md:mt-12 md:text-6xl xl:text-[5.25rem]">Choose what your coin can do.</h2></header>
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:gap-16">
+      <aside class="lg:sticky lg:top-24 lg:self-start">
+        <div class="border border-foreground bg-background p-5 md:p-6">
+          <p id="rl-title" class="eyebrow text-ink"></p>
+          <div id="rl-gauge" class="mt-5 flex font-mono text-3xl leading-none font-medium" aria-hidden="true"></div>
+          <label class="mt-5 block"><span class="flex items-baseline justify-between gap-3 font-mono text-xs"><span id="rl-label" class="text-fg-2"></span><output id="rl-out" class="text-sm"></output></span><input id="rl-range" type="range" class="mt-1 text-foreground"></label>
+          <p id="rl-verdict" aria-live="polite" class="mt-3 font-serif text-3xl"></p>
+          <code id="rl-code" class="mt-5 block border-t border-hairline pt-4 font-mono text-[0.72rem] leading-relaxed break-words text-fg-2"></code>
+        </div>
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
+          <p class="font-mono text-xs text-fg-2"><b id="rl-count" class="mr-2 font-cond text-4xl font-light text-foreground">0</b><span id="rl-count-l">rules chosen</span></p>
+          <a id="rl-go" href="launch.html" class="btn">Launch with these rules</a>
+        </div>
+      </aside>
+      <ol id="rl-list" class="border-t border-foreground"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- Simulator -->
+<section id="simulator" class="wrap py-14 md:py-20">
+  <header class="reveal mb-10 md:mb-14"><div class="eyebrow flex items-baseline justify-between gap-6 border-t border-foreground pt-3"><span class="shrink-0 text-ink">03 / 05</span><span class="min-w-0 text-right text-fg-2">Simulation · runs in your browser</span></div><h2 class="mt-8 max-w-4xl font-serif text-[2.75rem] leading-[0.98] tracking-normal md:mt-12 md:text-6xl xl:text-[5.25rem]">Send a transfer through the latch.</h2></header>
+  <div class="reveal border border-foreground bg-field">
+    <div class="@container mx-4 my-8 md:mx-7">
+      <div aria-hidden="true" class="relative mx-auto w-max font-mono text-[min(15px,1.85cqw)] leading-[1.15] font-medium"><pre id="sim-base" class="m-0 text-ink"></pre><pre id="sim-alert" class="absolute inset-0 m-0 text-refuse"></pre></div>
+    </div>
+    <p id="sim-out" aria-live="polite" class="border-t border-foreground px-5 py-4 text-base md:px-7 md:text-lg"></p>
+  </div>
+  <div class="mt-10 grid gap-10 md:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-14">
+    <fieldset><legend class="eyebrow mb-4 text-ink">The coin's rules</legend><div id="sim-rules" class="border-t border-foreground"></div></fieldset>
+    <fieldset class="space-y-5"><legend class="eyebrow mb-4 text-ink">The transfer</legend>
+      <div id="sim-kind" role="group" aria-label="Kind of transfer" class="grid grid-cols-3 border border-foreground"></div>
+      <div id="sim-r1"></div>
+    </fieldset>
+    <fieldset class="space-y-5 md:col-span-2 lg:col-span-1"><legend class="eyebrow mb-4 text-ink">The clock</legend>
+      <div id="sim-r2" class="space-y-5"></div>
+      <button type="button" id="sim-go" class="btn w-full">Send it through</button>
+    </fieldset>
+  </div>
+</section>
+
+<!-- Buyback -->
+<section id="buyback" class="border-y border-foreground bg-paper-2/60 py-14 md:py-20">
+  <div class="wrap">
+    <header class="reveal mb-10 md:mb-14"><div class="eyebrow flex items-baseline justify-between gap-6 border-t border-foreground pt-3"><span class="shrink-0 text-ink">04 / 05</span><span class="min-w-0 text-right text-fg-2" id="bb-note"></span></div><h2 class="mt-8 max-w-4xl font-serif text-[2.75rem] leading-[0.98] tracking-normal md:mt-12 md:text-6xl xl:text-[5.25rem]">Every coin funds its own buyback.</h2></header>
+    <div class="reveal border border-foreground bg-field py-8"><div class="@container mx-4 md:mx-7"><pre id="bb-flow" role="img" class="m-0 mx-auto w-max font-mono text-[min(15px,1.9cqw)] leading-[1.5] font-medium text-ink"></pre></div></div>
+    <div class="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-16">
+      <div class="space-y-6">
+        <label class="block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Creator's share of the fee</span><output id="bb-share-o" class="text-sm">15%</output></span><input id="bb-share" type="range" class="mt-1 text-foreground" min="0" max="50" step="1" value="15"></label>
+        <label class="block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Hours of buybacks</span><output id="bb-hours-o" class="text-sm">24</output></span><input id="bb-hours" type="range" class="mt-1 text-foreground" min="0" max="24" step="1" value="24"></label>
+      </div>
+      <dl class="grid gap-6 border-t border-foreground pt-6 sm:grid-cols-3">
+        <div><dt class="eyebrow text-fg-2">Price moved by buybacks</dt><dd id="bb-price" class="mt-2 font-cond text-6xl font-extralight text-ink"></dd></div>
+        <div><dt class="eyebrow text-fg-2">Buying ahead, selling after</dt><dd id="bb-front" class="mt-2 font-cond text-6xl font-extralight"></dd></div>
+        <div><dt class="eyebrow text-fg-2">Of each 100 HYPE traded</dt><dd id="bb-split" class="mt-4 font-mono text-sm leading-relaxed"></dd></div>
+      </dl>
+    </div>
+    <div id="lbb" class="reveal mt-14 border-t border-foreground pt-8" hidden>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2"><h3 class="font-serif text-3xl md:text-4xl">The LATCH buyback wallet</h3><a id="lbb-addr" class="font-mono text-xs text-ink underline underline-offset-4" target="_blank" rel="noopener"></a></div>
+      <p class="mt-3 max-w-3xl text-fg-2">Latch's own fees go to a public contract that buys $LATCH: 15% of the HYPE it holds, every 15 minutes, straight from LATCH's pool. Every hour, 25% of the LATCH it holds is burned and another 25% is shared among everyone holding 100k+ LATCH, in proportion to what they hold. It has no owner: nobody can take HYPE or LATCH out of it, us included.</p>
+      <dl class="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-6">
+        <div><dt class="eyebrow text-fg-2">HYPE waiting</dt><dd id="lbb-hype" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+        <div><dt class="eyebrow text-fg-2">HYPE spent</dt><dd id="lbb-spent" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+        <div><dt class="eyebrow text-fg-2">LATCH bought</dt><dd id="lbb-bought" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+        <div><dt class="eyebrow text-fg-2">LATCH held</dt><dd id="lbb-held" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+        <div><dt class="eyebrow text-fg-2">LATCH burned</dt><dd id="lbb-burned" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+        <div><dt class="eyebrow text-fg-2">LATCH shared</dt><dd id="lbb-shared" class="mt-2 font-cond text-4xl font-extralight text-ink">—</dd></div>
+      </dl>
+      <p class="mt-6 flex flex-wrap gap-x-8 gap-y-1 font-mono text-xs text-fg-2"><span>Next buy <b id="lbb-next" class="font-normal text-ink">—</b></span><span>Next burn and holder share <b id="lbb-burn" class="font-normal text-ink">—</b></span><span>Buys so far <b id="lbb-buys" class="font-normal text-ink">—</b></span></p>
+      <ol id="lbb-log" class="mt-6 border-t border-foreground font-mono text-xs"></ol>
+    </div>
+  </div>
+</section>
+
+<!-- Documentation -->
+<section id="docs" class="wrap py-14 md:py-20">
+  <header class="reveal mb-10 md:mb-14"><div class="eyebrow flex items-baseline justify-between gap-6 border-t border-foreground pt-3"><span class="shrink-0 text-ink">05 / 05</span><span class="min-w-0 text-right text-fg-2">Contracts · functions · verification</span></div><h2 class="mt-8 max-w-4xl font-serif text-[2.75rem] leading-[0.98] tracking-normal md:mt-12 md:text-6xl xl:text-[5.25rem]">Documentation</h2></header>
+  <div class="grid gap-14 lg:grid-cols-2 lg:gap-20">
+    <article class="space-y-10">
+      <div>
+        <h3 class="mb-4 font-serif text-3xl">How it is built</h3>
+        <div class="space-y-4 text-lg leading-relaxed text-fg-2">
+          <p>Two contracts. <b class="font-medium text-foreground">LatchPad</b> launches coins and runs each one's bonding curve against HYPE. Every coin is a minimal clone of <b class="font-medium text-foreground">LatchToken</b>, which stores its rules when it is created and checks them inside its own transfer function.</p>
+          <p>LatchPad has no owner and no function that changes its settings after deployment. LatchToken has no function that edits a coin's rules once it is initialized. Both contracts are deployed on Elysium.</p>
+          <p>The contracts pass 21 tests, run locally and on a fork of Elysium mainnet, and two internal security reviews. They have not had an external audit.</p>
+        </div>
+      </div>
+      <div><h3 class="mb-3 font-serif text-3xl">Contracts</h3><dl id="contracts" class="border-t border-foreground"></dl></div>
+      <div data-slot="verify-transaction">
+        <h3 class="mb-3 font-serif text-3xl">Verify a transaction</h3>
+        <form id="verify" class="flex border-t border-foreground pt-4"><label class="min-w-0 flex-1"><span class="sr-only">Transaction hash</span><input id="v-hash" type="text" placeholder="0x… transaction hash" autocomplete="off" spellcheck="false" class="block w-full border border-input bg-field px-3 py-2.5 font-mono text-sm outline-hidden focus:border-ink"></label><button type="submit" class="btn">Verify</button></form>
+        <div id="v-out" aria-live="polite" class="mt-4 font-mono text-xs"></div>
+      </div>
+    </article>
+    <article id="fns" class="space-y-10"></article>
+  </div>
+</section>
+
+<!-- Closing -->
+<section class="relative overflow-hidden border-t border-foreground bg-ink text-ink-foreground">
+  <div class="wrap relative py-20 md:py-28">
+    <h2 class="reveal font-serif text-5xl md:text-7xl xl:text-[6.5rem] leading-[0.92] tracking-normal">Write the rules once.<br><em class="opacity-80">The coin keeps them.</em></h2>
+    <div class="mt-12 flex flex-wrap gap-3"><a href="launch.html" class="btn border-ink-foreground bg-background text-foreground hover:shadow-[3px_3px_0_var(--foreground)]">Launch a coin</a><a href="#explore" class="btn border-ink-foreground hover:shadow-[3px_3px_0_var(--ink-foreground)]">Explore coins</a></div>
+  </div>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "signer": {
+    "file": "latch-vault-signer.html",
+    "sha256": "eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b",
+    "bytes": 86824
+  },
+  "vaults": {
+    "99901": {
+      "factory": "0x945b894957C214617BB7335f9AFc13d1238F6a9a",
+      "implementation": "0x0Cbf66543c8015994842CEbB905B7150C09baF70",
+      "canary": "0xc7CC390125b70955ae372BaA85a521D3E25B6240",
+      "factoryHash": "0x5460f1982dd6ad005044dc2d10f90cc7fe9ddfa0769b625fda6a9d62cc9bb531",
+      "implHash": "0xaf1dfcb03085a040833cbc96580e2e6194cd5e8f7aa0b91e327c5230ce30e8ac",
+      "factoryBlock": 17464029
+    }
+  }
+}

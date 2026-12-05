@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coin · Latch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<script type="module" src="dist/coin.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <div class="coin-h"><div class="coin-av" id="av">·</div><div><p class="k" id="kick">Latch coin · Elysium</p><h1 id="title" style="margin:0">Reading Elysium…</h1></div></div>
+    <p id="sub" style="margin-top:12px"></p>
+    <div class="stats" id="stats" hidden>
+      <div><small>Price</small><b id="st-price">—</b></div><div><small>Market cap</small><b id="st-mcap">—</b></div><div><small>Curve sold</small><b id="st-sold">—</b></div><div><small>Trades</small><b id="st-trades">—</b></div>
+    </div>
+  </div>
+  <div class="wrap grid2" id="body" hidden>
+    <div>
+      <section class="panel" id="chart" hidden>
+        <h2>Chart</h2><p class="sub" id="chart-sub">Price on the coin's Latch curve, from every trade on Elysium.</p>
+        <div id="chart-frame" style="position:relative;width:100%;min-height:120px;border:1px solid var(--line-2);padding:14px 14px 10px"></div>
+      </section>
+      <section class="panel" id="trade">
+        <div class="tabs2" role="tablist"><button type="button" role="tab" aria-selected="true" data-side="buy">Buy</button><button type="button" role="tab" aria-selected="false" data-side="sell">Sell</button></div>
+        <div class="paywith" id="paywith" hidden><span>Pay with</span><button type="button" data-pay="hype" aria-pressed="true">HYPE</button><button type="button" data-pay="pair" aria-pressed="false" id="pay-pair">LATCH</button></div>
+        <label class="amount"><span class="sr">Amount</span><input type="text" id="amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="unit">HYPE</span></label>
+        <div class="quote" id="quote"></div>
+        <div class="verdict" id="verdict" hidden></div>
+        <button class="btn wide" type="button" id="go">Buy</button>
+        <p class="hint" id="bal">Connect a wallet to trade.</p>
+      </section>
+      <section class="panel" id="bridge" hidden>
+        <h2>Pay with HYPE from HyperEVM</h2>
+        <p class="sub">Holding HYPE on HyperEVM? Move it to Elysium in one signature through Kinetiq's official bridge. It arrives in this same wallet as HYPE on Elysium, usually within a few minutes, and then you can buy above.</p>
+        <p class="hint" id="br-bal">Connect a wallet to see your HyperEVM balance.</p>
+        <label class="amount"><span class="sr">Amount to bridge</span><input type="text" id="br-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span>HYPE</span></label>
+        <button class="btn wide" type="button" id="br-go" style="margin-top:12px">Bridge to Elysium</button>
+        <ul class="steps" id="br-steps"></ul>
+      </section>
+      <section class="panel"><h2>Rules</h2><p class="sub">Written into this coin's contract at launch. Checked inside every transfer.</p><ul class="rulelist" id="rules"></ul></section>
+      <section class="panel"><h2>Recent trades</h2><table class="trades"><thead><tr><th>Side</th><th>Coins</th><th id="th-unit">HYPE</th><th>Trader</th></tr></thead><tbody id="trades"></tbody></table></section>
+    </div>
+    <aside>
+      <section class="panel"><h2>Fees</h2><p class="sub" id="fee-sub">1% of every trade on this curve.</p>
+        <div class="split-bar"><i id="fee-me"></i><b></b></div>
+        <div class="split-l"><span>Creator <strong id="fee-me-l">—</strong></span><span id="fee-bb-n">Buyback <strong id="fee-bb-l">—</strong></span></div>
+        <div id="creator" hidden style="margin-top:18px"><p class="hint" id="owed"></p><button class="btn ghost wide" type="button" id="claim">Claim creator fees</button></div>
+      </section>
+      <section class="panel" id="stg" hidden><h2>Stages</h2><p class="sub" id="stg-sub">Set at launch. The coin moves up a stage once its market cap has held the next mark for 10 minutes, and never back.</p>
+        <ol class="rulelist" id="stg-list"></ol>
+        <p class="hint" id="stg-next"></p>
+        <button class="btn ghost wide" type="button" id="stg-go" hidden>Move it up a stage</button>
+        <div id="stg-x" style="margin-top:14px"></div>
+      </section>
+      <section class="panel" id="drp" hidden><h2>Holder drop</h2><p class="sub" id="drp-sub"></p>
+        <p class="hint" id="drp-me"></p>
+        <button class="btn ghost wide" type="button" id="drp-go" hidden>Claim my share</button>
+      </section>
+      <section class="panel" id="rw" hidden><h2>Holder rewards</h2><p class="sub" id="rw-sub">Every 30 minutes, this coin's reward pot is paid to everyone who held at least 1% of the circulating supply for the whole half hour, in proportion to what they held.</p>
+        <div class="quote" style="margin:0 0 14px"><div><span>In the pot</span><b id="rw-pot">—</b></div><div><span>Next payout</span><b id="rw-next">—</b></div><div><span>Holders on the list</span><b id="rw-n">—</b></div><div><span>1% right now</span><b id="rw-thr">—</b></div><div><span>Paid so far</span><b id="rw-paid">—</b></div></div>
+        <p class="hint" id="rw-me"></p>
+        <button class="btn ghost wide" type="button" id="rw-join" hidden>Start earning</button>
+        <button class="btn ghost wide" type="button" id="rw-run">Pay out</button>
+        <p class="hint">Anyone can trigger the payout once a half hour has ended, and Latch's watcher does it automatically. Whoever triggers it gets 0.5%.</p>
+      </section>
+      <section class="panel" id="bb"><h2 id="bb-h">Buyback</h2><p class="sub" id="bb-sub">This coin's own pool: it buys the coin off its curve and burns it. Anyone can run it, a slice at a time.</p>
+        <div class="quote" style="margin:0 0 14px"><div><span id="bb-l1">In the pool</span><b id="bb-pool">—</b></div><div><span id="bb-l2">Next buyback spends</span><b id="bb-next">—</b></div><div><span id="bb-l3">Burned so far</span><b id="bb-burned">—</b></div></div>
+        <button class="btn ghost wide" type="button" id="bb-run">Run buyback</button>
+        <p class="hint" id="bb-hint">Each run spends at most 0.03% of the curve's depth, once an hour and never in the same second as a trade, so trading around it costs more than it can make.</p>
+      </section>
+      <section class="panel"><h2>About</h2>
+        <div class="sheet" style="position:static"><dl style="margin:0"><dt>Contract</dt><dd id="ab-addr">—</dd><dt>Creator</dt><dd id="ab-creator">—</dd><dt>Launched</dt><dd id="ab-when">—</dd><dt>Venues</dt><dd id="ab-venues">—</dd></dl><a class="btn ghost wide" id="ab-scan" href="scan" style="margin-top:14px">Chart and holders on LatchScan</a></div>
+      </section>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

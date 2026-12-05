@@ -1,0 +1,11 @@
+{
+  "chainId": 99901,
+  "pad": "0xe509b40f366593e8b94c1273bf5a496e5337f9aa",
+  "tokenImplementation": "0x8b05d4f5c7d00906fd0673dc85c8c548d0741bcf",
+  "deployedAtBlock": 14975108,
+  "uniswap": {
+    "factory": "0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f",
+    "positions": "0xF025e0Fe9E331A0eF05c2ad3C4E9C64b625cda6f",
+    "whype": "0xbA876237B0F021A6c6D852d6c26E107997cC5E81"
+  }
+}

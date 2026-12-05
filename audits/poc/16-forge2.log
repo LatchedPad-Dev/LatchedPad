@@ -1,0 +1,22 @@
+signature 1 (leaf 0) reverted: An internal error was received.
+nextLeaf after signature 1: 0
+pair search 0 best 2^-inf
+pair search 200000 best 2^-inf
+pair search 400000 best 2^-inf
+pair search 600000 best 2^-25.9
+pair search 800000 best 2^-25.9
+pair search 1000000 best 2^-25.9
+pair search 1200000 best 2^-25.9
+pair search 1400000 best 2^-25.5
+pair search 1600000 best 2^-25.5
+pair search 1800000 best 2^-25.5
+pair search 2000000 best 2^-25.5
+pair search 2200000 best 2^-25.5
+pair search 2400000 best 2^-25.5
+pair search 2600000 best 2^-25.5
+pair search 2800000 best 2^-25.2
+pair chosen: forge probability per try 2^-25.2
+forge tries 4000000
+forged digest found after 6563041 tries (2^22.6) in 40.4 s on one core
+forged signature verifies off-chain: true
+forged EXIT status: success ; attacker gained 25 HYPE; vault left 0

@@ -1,0 +1,17 @@
+{
+  "chainId": 99901,
+  "pad": "0x3523aa1e78b6f051878d5ac80705ae1803eff875",
+  "tokenImplementation": "0x3c23204d510e4230626019edb7c988292fee083c",
+  "txs": {
+    "impl": "0xb688d8621a879abfc804f5d8084242b2f1ed455c0e9ea45d4ec63489411c6b75",
+    "pad": "0x82936f5ebcf1ab33175bf65139abf79fb1ce106b243fa64136ef0169415e9a9f"
+  },
+  "deployedAtBlock": 15066747,
+  "treasury": "0xA37a48C9e395760ffA1d142576d927A4949Acf1f",
+  "latch": "0x6940e31950470d61731a79bd0c9aa556b4aa8ef4",
+  "uniswap": {
+    "factory": "0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f",
+    "positions": "0xF025e0Fe9E331A0eF05c2ad3C4E9C64b625cda6f",
+    "whype": "0xbA876237B0F021A6c6D852d6c26E107997cC5E81"
+  }
+}

@@ -1,0 +1,9 @@
+# Integrity monitor, one run (prepared for the operator; install on ops-host, the second host):
+#   cp ops/latch-integrity.service ops/latch-integrity.timer /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now latch-integrity.timer
+[Unit]
+Description=latchedpad.com integrity check
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/latch-ops
+ExecStart=/usr/bin/env node ops/integrity-monitor.mjs
+EnvironmentFile=-/srv/latch-alert.env

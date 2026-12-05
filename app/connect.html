@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect a token · Latch</title>
+<meta name="description" content="Connect a token that's already live, from any Latch pad, Montra or anywhere on Elysium. Its holders get locks, a marketplace, a Rising Floor, loans, buybacks and alliances.">
+<meta property="og:title" content="Connect a token · Latch">
+<meta property="og:description" content="Connect a token that's already live. Its holders get locks, a marketplace, a Rising Floor, loans, buybacks and alliances.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<script type="module" src="dist/connect.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <nav class="types" aria-label="Ways onto Latch">
+      <a href="launch.html">Launch a new coin <span>· rules, Snowball, pairing</span></a>
+      <a href="connect.html" aria-current="page">Connect a live token <span>· locks, floor, loans, alliances</span></a>
+    </nav>
+    <p class="k" id="kick">Connect · Elysium</p>
+    <h1 id="title" style="margin:0">Connect a token.</h1>
+    <p id="sub" style="margin-top:12px;max-width:44em">Rules, Snowball and Pairing launch new coins. Connect plugs in a coin that's already live, from any Latch pad, from Montra, or from anywhere on Elysium. Its holders get locks that earn, a marketplace for locked positions, a Rising Floor, loans against their locks, buybacks, and alliances with other coins.</p>
+    <div class="stats" id="stats" hidden>
+      <div><small>Price</small><b id="st-spot">—</b></div><div><small>Floor</small><b id="st-floor">—</b></div><div><small>Locked</small><b id="st-locked">—</b></div><div><small>Burned by the Hub</small><b id="st-burned">—</b></div>
+    </div>
+  </div>
+
+  <div id="notice" class="wrap" hidden><p class="panel" id="notice-t"></p></div>
+
+  <!-- the list of connected tokens and connecting a new one -->
+  <div class="wrap grid2" id="index" hidden>
+    <div>
+      <section class="panel"><h2>Connected tokens</h2><p class="sub">Every token on the Hub. Open one to lock, trade positions, redeem, borrow, or see its alliance.</p>
+        <ul id="tokens" class="rulelist"></ul>
+      </section>
+    </div>
+    <aside>
+      <section class="panel"><h2>Connect one</h2><p class="sub">Paste the token's address. Latch finds its HYPE pools on Uniswap v3 and Montra, and the creator it records, who becomes its steward. Anyone can connect any token, wherever it launched, once. Its steward can move it to a deeper pool later; a token without a steward keeps the pool it was connected with, so pick the deepest.</p>
+        <label class="amount"><span class="sr">Token address</span><input type="text" id="ct-addr" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+        <div class="quote" id="ct-info"></div>
+        <label class="field" id="ct-pool-f" hidden><span>Pool the Hub buys from and prices with</span><select id="ct-pool"></select></label>
+        <button class="btn wide" type="button" id="ct-go" disabled style="margin-top:12px">Connect</button>
+        <ul class="steps" id="ct-steps"></ul>
+      </section>
+      <section class="panel"><h2>What connecting gives holders</h2>
+        <div class="sheet" style="position:static"><ol>
+          <li><span><b>Locks that earn.</b> Lock for 7 days to a year and share the token's holder rewards, with up to 2x for the longest locks. A lock holds at least 0.01% of the supply.</span></li>
+          <li><span><b>A marketplace.</b> Sell a locked position without breaking the lock. Its rewards and any loan go with it.</span></li>
+          <li><span><b>A Rising Floor.</b> A treasury anyone can redeem against. Redeemed coins burn, so the floor per coin only rises.</span></li>
+          <li><span><b>Loans.</b> Borrow HYPE against a lock: half its floor value from the floor, which can never be liquidated, plus more from lenders. Rewards repay it.</span></li>
+          <li><span><b>Buybacks.</b> Deposits buy the token back from its own pool every hour and burn it.</span></li>
+          <li><span><b>Alliances.</b> Up to five tokens share one treasury that buys all of them back every hour.</span></li>
+        </ol></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- one connected token -->
+  <div class="wrap grid2" id="body" hidden>
+    <div>
+      <section class="panel" id="lk"><h2>Lock</h2><p class="sub">Lock for 7 days to a year and earn this token's holder rewards, in HYPE (while nothing is locked they go to the floor instead). Longer locks earn more: 1x at 7 days, rising to 2x at a year. You get an NFT for the position, which you can sell at any time.</p>
+        <label class="amount"><span class="sr">Amount to lock</span><input type="text" id="lk-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="lk-unit">—</span></label>
+        <label class="mt-4 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Lock for</span><output id="lk-days-o" class="text-sm">30 days</output></span><input type="range" id="lk-days" class="mt-1 text-foreground" min="7" max="365" step="1" value="30" aria-label="Lock length, days"></label>
+        <div class="quote" id="lk-q"></div>
+        <button class="btn wide" type="button" id="lk-go">Lock</button>
+        <p class="hint" id="lk-bal">Connect a wallet to lock.</p>
+        <ul class="steps" id="lk-steps"></ul>
+      </section>
+      <section class="panel" id="mine"><h2>Your positions</h2><p class="sub">Claim rewards, borrow, repay, list for sale, or withdraw once the lock ends. Rewards repay a loan automatically before you can claim them.</p>
+        <div id="mine-list"><p class="hint">Connect a wallet to see your positions.</p></div>
+      </section>
+      <section class="panel" id="mk"><h2>Marketplace</h2><p class="sub">Locked positions for sale. The buyer gets the lock as it is: its end date, unclaimed rewards and any loan. 1% fee, half to this token's lockers.</p>
+        <div id="mk-list"><p class="hint">Reading listings…</p></div>
+      </section>
+    </div>
+    <aside>
+      <section class="panel" id="fl"><h2>Rising Floor</h2><p class="sub">The floor treasury, shared by every coin in existence. Redeem coins for their share in HYPE; they're burned, so the floor per coin never falls. Deposits and loan fees raise it.</p>
+        <div class="quote" style="margin:0 0 14px"><div><span>Floor per coin</span><b id="fl-p">—</b></div><div><span>Floor treasury</span><b id="fl-t">—</b></div><div><span>Lent out against locks</span><b id="fl-l">—</b></div><div><span>Price on its pool</span><b id="fl-s">—</b></div></div>
+        <label class="amount"><span class="sr">Coins to redeem</span><input type="text" id="rd-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="rd-unit">—</span></label>
+        <div class="quote" id="rd-q"></div>
+        <button class="btn ghost wide" type="button" id="rd-go">Redeem</button>
+      </section>
+      <section class="panel" id="dp"><h2>Fund it</h2><p class="sub">Send HYPE into this token's vault, such as creator fees, and choose where it goes. Anyone can.</p>
+        <label class="amount"><span class="sr">HYPE to send</span><input type="text" id="dp-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span>HYPE</span></label>
+        <div id="dp-sliders"></div>
+        <button class="btn ghost wide" type="button" id="dp-go" style="margin-top:12px">Send</button>
+      </section>
+      <section class="panel" id="bb"><h2>Buybacks</h2><p class="sub">Every hour up to a quarter of the pot buys this token from its own pool and burns it. It only buys while the price is within 3% of its recent hourly prices, and each buy moves the price at most about 1%, so nobody can pump the pool to sell into it. Anyone can run it and earns 0.5% of what it spends.</p>
+        <div class="quote" style="margin:0 0 14px"><div><span>In the pot</span><b id="bb-pot">—</b></div><div><span>Next buy</span><b id="bb-next">—</b></div><div><span>Bought so far</span><b id="bb-bought">—</b></div></div>
+        <button class="btn ghost wide" type="button" id="bb-go">Run buyback</button>
+      </section>
+      <section class="panel" id="al"><h2>Alliance</h2><p class="sub" id="al-sub">Up to five connected tokens share one treasury that buys each of them back every hour. Each one's steward signs on chain.</p>
+        <div id="al-body"></div>
+      </section>
+      <section class="panel" id="lp"><h2>Lend HYPE</h2><p class="sub">This token's own lender pool. Lenders fund its holders' loans above the floor and earn the interest: 5% a year when idle, up to 50% when fully lent. Loans that go bad are auctioned; any shortfall is shared by this pool's lenders only. Loans can never total more than 10% of the HYPE in the token's pool.</p>
+        <div class="quote" style="margin:0 0 14px"><div><span>Pool</span><b id="lp-assets">—</b></div><div><span>Free to withdraw</span><b id="lp-cash">—</b></div><div><span>Borrow rate</span><b id="lp-rate">—</b></div><div><span>Most it can lend out</span><b id="lp-cap">—</b></div><div><span>Yours</span><b id="lp-mine">—</b></div></div>
+        <label class="amount"><span class="sr">HYPE to lend</span><input type="text" id="lp-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span>HYPE</span></label>
+        <div class="mt-3 grid grid-cols-2 gap-2"><button class="btn ghost" type="button" id="lp-dep">Lend</button><button class="btn ghost" type="button" id="lp-wd">Withdraw all</button></div>
+      </section>
+      <section class="panel"><h2>About</h2>
+        <div class="sheet" style="position:static"><dl style="margin:0"><dt>Token</dt><dd id="ab-addr">—</dd><dt>Steward</dt><dd id="ab-steward">—</dd><dt>Pool</dt><dd id="ab-pool">—</dd><dt>Connected</dt><dd id="ab-when">—</dd></dl></div>
+        <div id="st-box" hidden style="margin-top:18px"><p class="hint">You're this token's steward. You can move it to a deeper HYPE pool trading within 5% of its recent price, once a week. Its price history carries on.</p>
+          <label class="field" style="margin-top:8px"><span>Move to</span><select id="st-pool"></select></label>
+          <button class="btn ghost wide" type="button" id="st-move" style="margin-top:8px">Move pool</button></div>
+      </section>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

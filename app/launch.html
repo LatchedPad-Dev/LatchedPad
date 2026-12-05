@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch a coin · Latch</title>
+<meta name="description" content="Name the coin, cut its rules, choose your share of the fee, and sign once. Everything is written into the coin's contract.">
+<meta property="og:title" content="Launch a coin · Latch">
+<meta property="og:description" content="Name the coin, cut its rules, choose your share of the fee, and sign once. Everything is written into the coin's contract.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<script type="module" src="dist/launch.js"></script>
+</head>
+<body class="launch">
+<main class="mx-auto w-full max-w-[44rem] px-5 py-12 md:py-20">
+  <nav class="mb-8 flex flex-wrap gap-2 font-mono text-xs" aria-label="Ways onto Latch">
+      <a href="launch.html" aria-current="page" class="border border-ink bg-ink px-3 py-1.5 text-ink-foreground">Launch a new coin <span class="opacity-70">· rules, Snowball, pairing</span></a>
+      <a href="connect.html" class="border border-foreground px-3 py-1.5 text-fg-2 hover:text-foreground">Connect a live token <span class="opacity-70">· locks, floor, loans, alliances</span></a>
+    </nav>
+  <p class="eyebrow text-ink">Launcher · Elysium</p>
+  <h1 class="mt-4 font-serif text-[3.2rem] leading-[0.95] tracking-normal md:text-7xl">Launch a <em class="text-ink">coin.</em></h1>
+  <p class="mt-5 text-lg text-fg-2">Three steps, one signature. What you set here is written into the coin's contract and can't be changed.</p>
+  <div id="notice" hidden class="mt-6 border-l-2 border-ink bg-paper-2/70 px-4 py-3 text-sm"></div>
+
+  <form id="form" class="mt-12 space-y-12" novalidate>
+    <section>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>1</span> Name it</h2>
+      <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+        <label class="field"><span>Name</span><input type="text" name="name" maxlength="32" placeholder="Slow Money" autocomplete="off"></label>
+        <label class="field"><span>Symbol</span><input type="text" name="symbol" maxlength="10" placeholder="SLOW" autocomplete="off"></label>
+      </div>
+      <details class="group mt-4">
+        <summary class="list-none cursor-pointer [&::-webkit-details-marker]:hidden font-mono text-xs text-fg-2 select-none hover:text-foreground"><span class="group-open:hidden">+ Supply, curve and link</span><span class="hidden group-open:inline">− Supply, curve and link</span><span class="text-fg-3"> · the defaults are fine</span></summary>
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <label class="field"><span>Supply</span><input type="text" name="supply" value="1,000,000,000" inputmode="numeric"></label>
+          <label class="field"><span>Curve depth</span><select name="virtual"><option value="10">10 HYPE · moves fast</option><option value="30" selected>30 HYPE · balanced</option><option value="100">100 HYPE · moves slowly</option></select></label>
+          <label class="field sm:col-span-2"><span>Metadata link (optional)</span><input type="text" name="uri" maxlength="200" placeholder="https://"></label>
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>2</span> Pick its rules <span class="text-fg-3">· optional</span></h2>
+      <ul id="rules"></ul>
+    </section>
+
+    <section id="v3-sec" hidden>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>2b</span> More rules <span class="text-fg-3">· up to six, from the library</span></h2>
+      <p class="mb-3 text-sm text-fg-2">Each rule is its own small contract, checked inside every buy, sell and transfer. Selling is never blocked for more than a short, fixed time.</p>
+      <ul id="mods"></ul>
+      <label class="mt-5 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Sniper fee at launch, falling to your fee</span><output id="sn-o" class="text-sm">off</output></span><input type="range" name="snBps" class="mt-1 text-foreground" min="0" max="25" step="1" value="0" aria-label="Sniper fee at launch, percent"></label>
+      <label class="mt-3 block" id="sn-secs-f" hidden><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Falls to your fee over</span><output id="sn-s-o" class="text-sm">10 min</output></span><input type="range" name="snMins" class="mt-1 text-foreground" min="1" max="60" step="1" value="10" aria-label="Sniper fee length, minutes"></label>
+    </section>
+
+    <section id="pair-sec" hidden>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>3</span> Pair, fee and rewards</h2>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="field"><span>Paired with</span><select name="pair"><option value="hype" selected>HYPE</option><option value="latch">LATCH</option><option value="coin">Another Latch coin</option></select></label>
+        <label class="field" id="pair-depth-f"><span>Curve depth</span><select name="pdepth"><option value="10">0.1% of the pair's supply · moves fast</option><option value="30" selected>0.3% · balanced</option><option value="100">1% · moves slowly</option></select></label>
+        <label class="field sm:col-span-2" id="pair-addr-f" hidden><span>Latch coin address <small id="pair-ok" class="text-fg-3"></small></span><input type="text" name="pairAddr" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+      </div>
+      <p class="mt-2 font-mono text-[0.7rem] text-fg-2">People buy and sell your coin in the pair token, and holder rewards are paid in it.</p>
+      <label class="mt-5 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Trading fee, on every buy and sell</span><output id="fee-o" class="text-sm">1%</output></span><input type="range" name="fee" class="mt-1 text-foreground" min="0.1" max="3" step="0.1" value="1" aria-label="Trading fee, percent"></label>
+      <p class="mt-1 font-mono text-[0.7rem] text-fg-2">Latch keeps 0.1% of volume for the payout watcher and running costs. The rest splits three ways:</p>
+      <label class="mt-4 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">You, claimable any time</span><output id="cr-o" class="text-sm">30%</output></span><input type="range" name="crShare" class="mt-1 text-foreground" min="0" max="100" step="5" value="30" aria-label="Creator share, percent"></label>
+      <label class="mt-3 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Holder rewards, every 30 minutes to holders of 1%+</span><output id="rw-o" class="text-sm">50%</output></span><input type="range" name="rwShare" class="mt-1 text-foreground" min="0" max="100" step="5" value="50" aria-label="Holder rewards share, percent"></label>
+      <label class="mt-3 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Burns, bought back from the curve and burned every hour</span><output id="bn-o" class="text-sm">0%</output></span><input type="range" name="bnShare" class="mt-1 text-foreground" min="0" max="100" step="5" value="0" aria-label="Burn share, percent"></label>
+      <p class="mt-3 flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Snowball, rolled into the coin's locked pool</span><b id="sb-o" class="text-sm font-normal">20%</b></p>
+    </section>
+
+    <section id="v4-sec" hidden>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>4</span> Stages, payees and extras <span class="text-fg-3">· optional</span></h2>
+      <p class="mb-4 text-sm text-fg-2">The fee and split above are stage 1, from launch. Add up to four more stages: when the coin's market cap holds a stage's mark for 10 minutes, the coin moves up to it for good, with that stage's fee and split, and any rule you set to switch on or off there does.</p>
+      <ol id="stages" class="space-y-4"></ol>
+      <button type="button" id="add-stage" class="mt-3 border border-foreground px-3 py-1.5 font-mono text-xs hover:bg-paper-2">+ Add a stage</button>
+
+      <h3 class="mt-9 font-serif text-2xl">Who gets your part</h3>
+      <p class="mb-3 text-sm text-fg-2">Up to five wallets, by fixed shares. Each one claims its own fees.</p>
+      <ol id="payees" class="space-y-2"></ol>
+      <button type="button" id="add-payee" class="mt-3 border border-foreground px-3 py-1.5 font-mono text-xs hover:bg-paper-2">+ Add a wallet</button>
+
+      <div id="pq-box" class="mt-6 border border-foreground p-4" hidden>
+        <h3 class="font-serif text-xl">Fee seat protection <span class="font-mono text-xs text-fg-3">· optional</span></h3>
+        <p class="mt-2 text-sm text-fg-2">Your part can be paid to a Latch vault whose withdrawals need a hash-based signature: LMS (RFC 8554), using a parameter set listed in NIST SP 800-208. The signing key comes from 24 words you keep offline. Our signer is software and does not meet SP 800-208's hardware-module requirement. Your normal wallet still uses ECDSA; a large enough quantum computer could forge it.</p>
+        <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-fg-2">
+          <li>Download the signer (<span id="pq-sig" class="font-mono text-xs"></span>), check its SHA-256, and open it on a computer that is offline.</li>
+          <li>Make your 24 words and your vault there. LOCKED: nothing leaves without the words. GUARDED: your normal wallet can ask to move funds, the request waits at least 48 hours, LatchScan's feed shows it, and the words can cancel it and lock the vault. If nobody acts in time, it goes through.</li>
+          <li>Paste the vault address and the Policy box from the signer here.</li>
+        </ol>
+        <a id="pq-dl" class="mt-3 inline-block border border-foreground px-3 py-1.5 font-mono text-xs hover:bg-paper-2" download>Download the signer</a>
+        <label class="field mt-4"><span>Vault address from the signer</span><input type="text" id="pq-addr" spellcheck="false" autocomplete="off" placeholder="0x…"></label>
+        <label class="field mt-2"><span>Policy from the signer</span><textarea id="pq-policy" rows="5" spellcheck="false" class="font-mono text-xs"></textarea></label>
+        <button type="button" id="pq-use" class="mt-3 border border-foreground bg-foreground px-3 py-1.5 font-mono text-xs text-background">Check and use as wallet 1</button>
+        <p id="pq-out" class="mt-3 whitespace-pre-line font-mono text-xs" role="status"></p>
+      </div>
+
+      <label class="mt-8 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Referrals: a trader's referrer earns this share of your part</span><output id="ref-o" class="text-sm">off</output></span><input type="range" name="refPct" class="mt-1 text-foreground" min="0" max="50" step="5" value="0" aria-label="Referral share, percent"></label>
+      <p class="mt-1 font-mono text-[0.7rem] text-fg-2">Anyone can share a link to the coin with their wallet in it. A trader may name their own second wallet, so think of it as a rebate on your part.</p>
+
+      <label class="mt-6 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Loyalty fee: extra on a sell soon after a buy, to holder rewards</span><output id="loy-o" class="text-sm">off</output></span><input type="range" name="loyPct" class="mt-1 text-foreground" min="0" max="5" step="0.5" value="0" aria-label="Loyalty fee, percent"></label>
+      <label class="field mt-3" id="loy-secs-f" hidden><span>For sells within</span><select name="loySecs"><option value="600">10 minutes of a buy</option><option value="3600" selected>1 hour of a buy</option><option value="21600">6 hours of a buy</option><option value="86400">24 hours of a buy</option><option value="604800">7 days of a buy</option></select></label>
+
+      <label class="mt-8 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Holder drop: share of the supply for LATCH holders</span><output id="drop-o" class="text-sm">off</output></span><input type="range" name="dropPct" class="mt-1 text-foreground" min="0" max="10" step="0.5" value="0" aria-label="Holder drop, percent of supply"></label>
+      <p class="mt-1 font-mono text-[0.7rem] text-fg-2" id="drop-note">A snapshot of LATCH holders is taken when you sign (wallets only; locked LATCH counts for its owner). Each claims their share from the coin page within 30 days; what's left is burned. The drop is off the curve, so the curve sells the rest.</p>
+
+      <div id="pqc-box" class="mt-8" hidden>
+        <label class="field"><span>Your ML-DSA-65 public key · optional</span><textarea id="pqc-key" name="pqcKey" rows="3" spellcheck="false" autocomplete="off" class="font-mono text-xs" placeholder="hex or base64, 1952 bytes"></textarea></label>
+        <p class="mt-1 font-mono text-[0.7rem] text-fg-2">The launch records the key's keccak-256 hash in a PQCommit event. Nothing on chain reads it. It ties this launch to that ML-DSA-65 (FIPS 204) key: whoever holds the private key can sign with it later to show they hold the key named at launch. Leave it empty to skip.</p>
+        <p id="pqc-out" class="mt-1 font-mono text-[0.7rem]" role="status"></p>
+      </div>
+    </section>
+
+    <section id="share-sec">
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>3</span> Your share of the fee</h2>
+      <label class="block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">You keep <span id="split-me-l">15%</span> · the other <span id="split-bb-l">85%</span> <span id="split-bb-w">buys back and burns</span></span><output id="share-o" class="text-sm">15%</output></span><input type="range" name="share" class="mt-1 text-foreground" min="0" max="50" step="1" value="15" aria-label="Your share of the trading fee, percent"></label>
+    </section>
+
+    <section aria-live="polite">
+      <div class="border border-foreground bg-field p-5 font-mono text-xs">
+        <p class="eyebrow text-ink">What you're signing</p>
+        <p class="mt-3 truncate font-serif text-3xl leading-tight"><span id="sh-name">Unnamed coin</span> <span id="sh-sym" class="font-mono text-sm text-fg-2">$—</span></p>
+        <ul class="mt-3">
+          <li class="flex items-baseline gap-2 py-1"><span class="shrink-0">Supply</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-supply" class="min-w-0 text-right text-ink">—</span></li>
+          <li class="flex items-baseline gap-2 py-1"><span class="shrink-0">Curve</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-curve" class="min-w-0 text-right text-ink">30 HYPE</span></li>
+        </ul>
+        <ul id="sh-rules" class="mt-3 border-t border-hairline pt-3"></ul>
+        <ul class="mt-3 border-t border-hairline pt-3">
+          <li class="flex items-baseline gap-2 py-1" id="sh-pair-row" hidden><span class="shrink-0">Pair · fee</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-pair" class="min-w-0 text-right text-ink">HYPE · 1%</span></li>
+          <li class="flex items-baseline gap-2 py-1" id="sh-rw-row" hidden><span class="shrink-0">Fee to holders</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-rw" class="min-w-0 text-right text-ink">50%</span></li>
+          <li class="flex items-baseline gap-2 py-1" id="sh-bn-row" hidden><span class="shrink-0">Fee to burns</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-bn" class="min-w-0 text-right text-ink">0%</span></li>
+          <li class="flex items-baseline gap-2 py-1"><span class="shrink-0">Fee to you</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-me" class="min-w-0 text-right text-ink">15%</span></li>
+          <li class="flex items-baseline gap-2 py-1"><span class="shrink-0" id="sh-bb-n">Fee to buyback</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-bb" class="min-w-0 text-right text-ink">85%</span></li>
+          <li class="flex items-baseline gap-2 py-1" id="sh-v4-row" hidden><span class="shrink-0">Stages · payees · extras</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-v4" class="min-w-0 text-right text-ink">—</span></li>
+          <li class="flex items-baseline gap-2 py-1"><span class="shrink-0">Launch fee</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span id="sh-fee" class="min-w-0 text-right text-ink">0.1 HYPE</span></li>
+        </ul>
+      </div>
+      <button type="submit" id="go" data-slot="launch-sign" class="btn mt-6 w-full py-4">Sign and launch</button>
+      <p class="mt-3 font-mono text-[0.7rem] text-fg-2" id="lf-note">The launch fee goes into the coin's own buyback pool. Gas is paid in HYPE and shown by your wallet.</p>
+      <ul class="steps" id="steps"></ul>
+    </section>
+  </form>
+</main>
+</body>
+</html>

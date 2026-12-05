@@ -1,0 +1,422 @@
+import { chrome, esc, toast } from "../ui.js";
+import { live, padInfo, launch, explain, fmtNum, RULES, FLAGS, ruleLines, WHYPE, LATCH, pairable, pairSymbol, pairSupply, getAddress, wallet, pub } from "../chain.js";
+import { explorer, SCAN_API, HUB_ADDR } from "../config.js";
+import { checkDrop } from "../dropcheck.js";
+import * as PQ from "../pqvault.js";
+import { SIGNER } from "../config.js";
+import { encodeAbiParameters, keccak256, bytesToHex } from "viem";
+const enc = (types, vals) => encodeAbiParameters(types.map((type) => ({ type })), vals);
+
+await chrome("launch");
+let info = null;
+const form = document.getElementById("form");
+const $ = (n) => form.elements[n];
+const E = 10n ** 18n;
+const local = (h) => new Date(Date.now() + h * 3600e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+const hours = (sel) => Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${h === sel ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("");
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const PARAMS = {
+  max: `<div class="row"><label class="field"><span>Max per transfer, % of supply</span><input type="number" name="maxPct" value="1" min="0.0001" step="any"></label></div>`,
+  cap: `<div class="row"><label class="field"><span>Cap at launch, %</span><input type="number" name="capStart" value="1" min="0.0001" step="any"></label><label class="field"><span>Cap after ramp, %</span><input type="number" name="capEnd" value="3" min="0.0001" step="any"></label><label class="field"><span>Ramp</span><select name="ramp"><option value="0">No ramp</option><option value="3600">1 hour</option><option value="21600" selected>6 hours</option><option value="86400">24 hours</option><option value="604800">7 days</option></select></label></div>`,
+  open: `<div class="row"><label class="field"><span>Opens at (your time, within 30 days)</span><input type="datetime-local" name="openAt" value="${local(1)}"></label></div>`,
+  hours: `<div class="row"><label class="field"><span>From (UTC)</span><select name="hStart">${hours(13)}</select></label><label class="field"><span>Until (UTC)</span><select name="hEnd">${hours(21)}</select></label></div>`,
+  days: `<div class="days">${DAYS.map((d, i) => `<label><input type="checkbox" name="day" value="${i}" ${i < 5 ? "checked" : ""}>${d}</label>`).join("")}</div>`,
+  lock: `<div class="row"><label class="field"><span>Holders unlock at (your time, within 90 days)</span><input type="datetime-local" name="unlockAt" value="${local(24)}"></label></div>`,
+  lots: `<div class="row"><label class="field"><span>Lot size, coins</span><input type="text" name="lot" value="1,000" inputmode="numeric"></label></div>`,
+};
+const BLURB = {
+  max: "No single transfer can move more than this.", cap: "No wallet can hold more than this; it can rise over time.", open: "Nothing moves before the opening time.",
+  hours: "Transfers settle only inside a daily UTC window.", days: "Transfers settle only on chosen days.", lock: "Holders can buy but not sell or send until unlock (90 days at most).", lots: "Every amount must be a whole multiple of the lot.",
+};
+// the v3 rule library (ids are fixed in LatchPadV3's library, in this order)
+const addrList = (s) => s.split(/[\s,]+/).filter(Boolean);
+const MODS = [
+  { id: 0, key: "fomo", name: "FOMO-only buys", blurb: "Every buy above a minimum size restarts a countdown. If it runs out, buying pauses for a while, then reopens. Selling never stops.",
+    params: `<div class="row"><label class="field"><span>Countdown, minutes</span><input type="number" name="fomoWin" value="10" min="1" max="1440"></label><label class="field"><span>Pause, minutes</span><input type="number" name="fomoPause" value="60" min="1" max="10080"></label><label class="field"><span>Smallest buy that restarts it, % of supply</span><input type="number" name="fomoMin" value="0.05" min="0" max="10" step="0.01"></label></div>`,
+    enc: () => enc(["uint32", "uint32", "uint32"], [Math.round($("fomoWin").value * 60), Math.round($("fomoPause").value * 60), Math.round(Number($("fomoMin").value || 0) * 10000)]), say: () => `${$("fomoWin").value} min countdown · ${$("fomoPause").value} min pause · buys of ${$("fomoMin").value}%+ restart it` },
+  { id: 1, key: "cool", name: "Sell cooldown", blurb: "After a buy, a wallet waits before it can sell or send.",
+    params: `<div class="row"><label class="field"><span>Wait, minutes (up to a day)</span><input type="number" name="coolMins" value="5" min="1" max="1440"></label></div>`,
+    enc: () => enc(["uint32"], [Math.max(30, Math.round($("coolMins").value * 60))]), say: () => `${$("coolMins").value} min after a buy` },
+  { id: 2, key: "daily", name: "Daily sell cap", blurb: "A wallet can sell or send at most a share of its balance per day (at least 10%), and always 0.1% of the supply. Can't be combined with whole lots.",
+    params: `<div class="row"><label class="field"><span>Per day, % of balance (10–100)</span><input type="number" name="dailyPct" value="10" min="10" max="100"></label></div>`,
+    enc: () => enc(["uint16"], [Math.round($("dailyPct").value * 100)]), say: () => `${$("dailyPct").value}% a day` },
+  { id: 3, key: "bundle", name: "Anti-bundle", blurb: "A wallet can buy at most once per window.",
+    params: `<div class="row"><label class="field"><span>Window, seconds (up to an hour)</span><input type="number" name="bundleSecs" value="60" min="1" max="3600"></label></div>`,
+    enc: () => enc(["uint32"], [Math.round($("bundleSecs").value)]), say: () => `one buy per ${$("bundleSecs").value}s` },
+  { id: 4, key: "gated", name: "Holder-gated buys", blurb: "Buyers must hold a set amount of another token, such as LATCH. Liquidity providers in its pool need it too to withdraw.",
+    params: `<div class="row"><label class="field"><span>Token to hold</span><input type="text" name="gateAddr" value="${LATCH}" spellcheck="false"></label><label class="field"><span>At least</span><input type="text" name="gateMin" value="100,000" inputmode="numeric"></label></div>`,
+    enc: () => enc(["address", "uint256"], [getAddress($("gateAddr").value.trim()), num($("gateMin").value) || 0n]), say: () => `hold ${$("gateMin").value}` },
+  { id: 5, key: "block", name: "Blocklist", blurb: "Listed wallets (up to 50) can never hold or move the coin, not even through a lock.",
+    params: `<div class="row"><label class="field"><span>Addresses, comma or space separated</span><input type="text" name="blockList" placeholder="0x…, 0x…" spellcheck="false"></label></div>`,
+    enc: () => enc(["address[]"], [addrList($("blockList").value).map((a) => getAddress(a))]), say: () => `${addrList($("blockList").value).length} wallets` },
+  { id: 6, key: "allow", name: "Allowlist", blurb: "Only listed wallets (up to 200) can buy or receive. Holders can always sell.",
+    params: `<div class="row"><label class="field"><span>Addresses, comma or space separated</span><input type="text" name="allowList" placeholder="0x…, 0x…" spellcheck="false"></label></div>`,
+    enc: () => enc(["address[]"], [addrList($("allowList").value).map((a) => getAddress(a))]), say: () => `${addrList($("allowList").value).length} wallets` },
+  { id: 7, key: "wallets", name: "Wallets only", blurb: "Only plain wallets can hold it: it can't be sent to other contracts or DEXs. Its curve, its pool and Latch's own contracts always work.", params: "", enc: () => "0x", say: () => "on" },
+  { id: 8, key: "venue", name: "Venue lock (DEX-only)", blurb: "The coin moves only through its curve, its pool and Latch's contracts: no wallet-to-wallet transfers, no other DEX.", params: "", enc: () => "0x", say: () => "on" },
+  { id: 9, key: "dust", name: "No dust", blurb: "A balance is zero or at least a minimum (up to 0.1% of supply).",
+    params: `<div class="row"><label class="field"><span>Minimum, coins</span><input type="text" name="dustMin" value="1,000" inputmode="numeric"></label></div>`,
+    enc: () => enc(["uint256"], [num($("dustMin").value) || 0n]), say: () => `at least ${$("dustMin").value}` },
+  { id: 10, key: "red", name: "Red light, green light", blurb: "Trading opens and closes on a fixed cycle. Transfers between wallets never stop.",
+    params: `<div class="row"><label class="field"><span>Open, minutes</span><input type="number" name="redOpen" value="30" min="5" max="1440"></label><label class="field"><span>Closed, minutes (up to 60)</span><input type="number" name="redClosed" value="10" min="1" max="60"></label></div>`,
+    enc: () => enc(["uint32", "uint32"], [Math.round($("redOpen").value * 60), Math.round($("redClosed").value * 60)]), say: () => `${$("redOpen").value} min open · ${$("redClosed").value} min closed` },
+  { id: 11, key: "latchonly", name: "Latch-only trading", blurb: "Bought and sold only on Latch: its Uniswap pool, other DEXs and routers are refused. Pairs well with FOMO-only buys: the countdown only runs on Latch.", params: "", enc: () => "0x", say: () => "on" },
+];
+document.getElementById("mods").innerHTML = MODS.map((r) => `<li class="rule-opt border-b border-hairline" data-k="${r.key}"><label class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5"><span class="min-w-0"><h3 class="font-serif text-2xl leading-tight">${r.name}</h3><p class="text-sm text-fg-2">${r.blurb}</p></span><input class="tg" type="checkbox" role="switch" name="mod" value="${r.id}" aria-label="${r.name}"></label>${r.params ? `<div class="params">${r.params}</div>` : ""}</li>`).join("");
+const pre = new Set(new URLSearchParams(location.search).get("rules")?.split(",") || []);
+document.getElementById("rules").innerHTML = RULES.map((r) => `<li class="rule-opt border-b border-hairline" data-k="${r.key}"><label class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5"><span class="min-w-0"><h3 class="font-serif text-2xl leading-tight">${r.name}</h3><p class="text-sm text-fg-2">${BLURB[r.key]}</p></span><input class="tg" type="checkbox" role="switch" name="rule" value="${r.flag}" aria-label="${r.name}" ${pre.has(r.key) ? "checked" : ""}></label><div class="params">${PARAMS[r.key]}</div></li>`).join("");
+
+// ── v4: stages, payees, referrals, loyalty fee, holder drop, rule windows ──
+const stagesEl = document.getElementById("stages"), payeesEl = document.getElementById("payees");
+const stageRow = (i) => `<li class="border border-hairline p-3" data-stage><p class="mb-2 flex items-baseline justify-between font-mono text-xs"><b class="font-normal text-ink">Stage <span data-n>${i + 2}</span></b><button type="button" data-rm class="text-fg-2 hover:text-foreground">remove</button></p>
+  <div class="grid gap-3 sm:grid-cols-5"><label class="field sm:col-span-5"><span>From a market cap of (<span data-unit>HYPE</span>)</span><input type="text" data-k="mark" inputmode="decimal" placeholder="e.g. 100"></label>
+  <label class="field"><span>Fee %</span><input type="number" data-k="fee" value="1" min="0.1" max="3" step="0.1"></label>
+  <label class="field"><span>You %</span><input type="number" data-k="cr" value="0" min="0" max="100" step="5"></label>
+  <label class="field"><span>Holders %</span><input type="number" data-k="rw" value="0" min="0" max="100" step="5"></label>
+  <label class="field"><span>Burns %</span><input type="number" data-k="bn" value="100" min="0" max="100" step="5"></label>
+  <p class="field self-end pb-2 font-mono text-xs text-fg-2">Snowball <b data-sb class="font-normal">0%</b></p></div></li>`;
+const payeeRow = (first) => `<li class="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2" data-payee><label class="field"><span>${first ? "Wallet (blank = yours)" : "Wallet"}</span><input type="text" data-k="to" placeholder="${first ? "your wallet" : "0x…"}" spellcheck="false" autocomplete="off"></label><label class="field"><span>Share %</span><input type="number" data-k="pct" value="${first ? 100 : 0}" min="1" max="100" step="1"></label>${first ? "<span></span>" : `<button type="button" data-rm class="pb-2 font-mono text-xs text-fg-2 hover:text-foreground">remove</button>`}</li>`;
+payeesEl.innerHTML = payeeRow(true);
+const renumber = () => stagesEl.querySelectorAll("[data-n]").forEach((n, i) => (n.textContent = i + 2));
+document.getElementById("add-stage").addEventListener("click", () => {
+  if (stagesEl.children.length >= 4) return;
+  stagesEl.insertAdjacentHTML("beforeend", stageRow(stagesEl.children.length));
+  paint();
+});
+// ── fee seat protection: a post-quantum vault as wallet 1 ──
+if (PQ.available()) {
+  const box = document.getElementById("pq-box"), out = document.getElementById("pq-out");
+  box.hidden = false;
+  document.getElementById("pq-sig").textContent = `SHA-256 ${SIGNER.sha256}`;
+  document.getElementById("pq-dl").href = SIGNER.file;
+  document.getElementById("pq-use").addEventListener("click", async () => {
+    out.className = "mt-3 whitespace-pre-line font-mono text-xs"; out.textContent = "Checking…";
+    try {
+      const r = await PQ.check(document.getElementById("pq-policy").value, document.getElementById("pq-addr").value.trim() || null, wallet.account);
+      payeesEl.querySelector('[data-payee] [data-k="to"]').value = r.address;
+      out.textContent = r.lines.join("\n") + "\nWallet 1 is now this vault.";
+      paint();
+    } catch (e) { out.className += " text-red-700"; out.textContent = e.shortMessage || e.message; }
+  });
+}
+document.getElementById("add-payee").addEventListener("click", () => { if (payeesEl.children.length < 5) { payeesEl.insertAdjacentHTML("beforeend", payeeRow(false)); paint(); } });
+form.addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-rm]");
+  if (!rm) return;
+  rm.closest("li").remove(); renumber(); paint();
+});
+// each library rule can switch on at one stage and off at a later one (shown once there are stages)
+for (const li of document.querySelectorAll("#mods li")) {
+  const id = li.querySelector('input[name="mod"]').value;
+  li.insertAdjacentHTML("beforeend", `<div class="win row" hidden data-win="${id}"><label class="field"><span>Active from</span><select data-k="from"></select></label><label class="field"><span>Until</span><select data-k="until"></select></label></div>`);
+}
+function windowsUi() {
+  const n = 1 + stagesEl.children.length;
+  for (const w of document.querySelectorAll("[data-win]")) {
+    w.hidden = n < 2 || !w.closest("li").querySelector('input[name="mod"]').checked;
+    const f = w.querySelector('[data-k="from"]'), u = w.querySelector('[data-k="until"]');
+    const fv = Math.min(Number(f.value || 0), n - 1), uv = Number(u.value || 0) < n ? Number(u.value || 0) : 0;
+    const fo = Array.from({ length: n }, (_, i) => `<option value="${i}" ${i === fv ? "selected" : ""}>stage ${i + 1}${i ? "" : " (launch)"}</option>`).join("");
+    const uo = `<option value="0">for good</option>` + Array.from({ length: n - 1 }, (_, i) => `<option value="${i + 1}" ${i + 1 === uv ? "selected" : ""}>stage ${i + 2} starts</option>`).join("");
+    if (f.innerHTML !== fo) f.innerHTML = fo;
+    if (u.innerHTML !== uo) u.innerHTML = uo;
+  }
+}
+const pctBps = (v) => Math.round(Number(v || 0) * 100);
+const dec = (s) => { const t = String(s || "").replace(/[, _]/g, ""); if (!/^\d+(\.\d+)?$/.test(t)) return null; const [w, f = ""] = t.split("."); return BigInt(w) * E + BigInt((f + "0".repeat(18)).slice(0, 18)); };
+// v5's optional pqCommit: keccak-256 of the creator's ML-DSA-65 public key (FIPS 204: 1952 bytes), pasted as hex or base64
+const MLDSA65_PK = 1952;
+function pqCommitOf(text) {
+  const s = String(text || "").replace(/\s+/g, "");
+  if (!s) return { commit: null };
+  let bytes = null;
+  if (/^(0x)?[0-9a-f]+$/i.test(s) && s.replace(/^0x/i, "").length % 2 === 0) {
+    const h = s.replace(/^0x/i, "");
+    bytes = Uint8Array.from(h.match(/../g), (b) => parseInt(b, 16));
+  } else if (/^[A-Za-z0-9+/]+={0,2}$/.test(s)) {
+    try { bytes = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); } catch { bytes = null; }
+  }
+  if (!bytes) return { err: "The ML-DSA-65 key isn't hex or base64." };
+  if (bytes.length !== MLDSA65_PK) return { err: `An ML-DSA-65 public key is ${MLDSA65_PK} bytes; this one is ${bytes.length}.` };
+  return { commit: keccak256(bytesToHex(bytes)) };
+}
+function readV4(out, errs) {
+  if (info?.v5) {
+    const p = pqCommitOf($("pqcKey").value);
+    if (p.err) errs.push(p.err);
+    out.pqCommit = p.commit || null;
+  }
+  const stages = [{ mcap: 0n, feeBps: out.feeBps, creatorBps: out.creatorBps, rewardsBps: out.rewardsBps, burnBps: out.burnBps }];
+  let prev = 0n;
+  stagesEl.querySelectorAll("[data-stage]").forEach((li, i) => {
+    const g = (k) => li.querySelector(`[data-k="${k}"]`).value;
+    const mark = dec(g("mark"));
+    const s = { mcap: mark || 0n, feeBps: pctBps(g("fee")), creatorBps: pctBps(g("cr")), rewardsBps: pctBps(g("rw")), burnBps: pctBps(g("bn")) };
+    if (!mark) errs.push(`Stage ${i + 2} needs a market cap mark.`);
+    else if (mark <= prev) errs.push(`Stage ${i + 2}'s mark must be above stage ${i + 1}'s.`);
+    if (s.feeBps < 10 || s.feeBps > 300) errs.push(`Stage ${i + 2}'s fee must be between 0.1% and 3%.`);
+    if (s.creatorBps + s.rewardsBps + s.burnBps > 10000) errs.push(`Stage ${i + 2}'s shares add up to more than 100%.`);
+    li.querySelector("[data-sb]").textContent = `${Math.max(0, 100 - (s.creatorBps + s.rewardsBps + s.burnBps) / 100)}%`;
+    prev = mark || prev;
+    stages.push(s);
+  });
+  const payees = [];
+  let sum = 0;
+  payeesEl.querySelectorAll("[data-payee]").forEach((li, i) => {
+    const raw = li.querySelector('[data-k="to"]').value.trim(), pct = Number(li.querySelector('[data-k="pct"]').value || 0);
+    let to = null;
+    if (!raw && i === 0) to = "me";
+    else { try { to = getAddress(raw); } catch { errs.push(`Wallet ${i + 1} isn't a valid address.`); } }
+    if (!(pct > 0)) errs.push(`Wallet ${i + 1} needs a share above zero.`);
+    sum += pct;
+    payees.push({ to, bps: Math.round(pct * 100) });
+  });
+  if (Math.round(sum * 100) !== 10000) errs.push(`The wallets' shares add up to ${sum}%: they must make 100%.`);
+  const loy = pctBps($("loyPct").value);
+  const extra = { refBps: pctBps($("refPct").value), loyaltyBps: loy, loyaltySecs: loy ? Number($("loySecs").value) : 0 };
+  const dropBps = pctBps($("dropPct").value);
+  const n = stages.length;
+  for (const r of out.rules) {
+    const w = document.querySelector(`[data-win="${r.id}"]`);
+    r.fromStage = n > 1 ? Number(w.querySelector('[data-k="from"]').value || 0) : 0;
+    r.untilStage = n > 1 ? Number(w.querySelector('[data-k="until"]').value || 0) : 0;
+    if (r.untilStage && r.untilStage <= r.fromStage) errs.push(`${MODS[r.id].name}: it must switch off after the stage it switches on.`);
+  }
+  Object.assign(out, { stages, payees, extra, dropBps });
+}
+function paintV4(d) {
+  windowsUi();
+  const ref = Number($("refPct").value), loy = Number($("loyPct").value), dp = Number($("dropPct").value);
+  document.getElementById("ref-o").textContent = ref ? `${ref}%` : "off";
+  document.getElementById("loy-o").textContent = loy ? `+${loy}%` : "off";
+  document.getElementById("loy-secs-f").hidden = !loy;
+  document.getElementById("drop-o").textContent = dp ? `${dp}% of supply` : "off";
+  const unit = $("pair").value === "hype" ? "HYPE" : pairState.sym || "pair tokens";
+  stagesEl.querySelectorAll("[data-unit]").forEach((u) => (u.textContent = unit));
+  document.getElementById("add-stage").hidden = stagesEl.children.length >= 4;
+  document.getElementById("add-payee").hidden = payeesEl.children.length >= 5;
+  const ns = d.stages?.length || 1, np = d.payees?.length || 1;
+  const bits = [`${ns} stage${ns > 1 ? "s" : ""}`, `${np} wallet${np > 1 ? "s" : ""}`];
+  if (ref) bits.push(`ref ${ref}%`);
+  if (loy) bits.push(`loyalty +${loy}%`);
+  if (dp) bits.push(`drop ${dp}%`);
+  if (d.pqCommit) bits.push("PQ key recorded");
+  document.getElementById("sh-v4").textContent = bits.join(" · ");
+  if (info?.v5) {
+    const p = pqCommitOf($("pqcKey").value), o = document.getElementById("pqc-out");
+    o.textContent = p.err || (p.commit ? `Recorded at launch: ${p.commit}` : "");
+    o.className = `mt-1 font-mono text-[0.7rem] break-all ${p.err ? "text-red-700" : "text-fg-2"}`;
+  }
+}
+// the holder drop's snapshot, taken by LatchScan when the creator signs; the list is public at SCAN_API/drop/<root>
+// (v5 launches ask for a v5 list, which counts Latch vaults as wallets; the check below refuses a list of the other kind)
+async function snapshot(supply, dropBps) {
+  const amount = (supply * BigInt(dropBps)) / 10000n, pad = info?.v5 ? "v5" : "v4";
+  const r = await fetch(`${SCAN_API}/drop/snapshot`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ holdersOf: LATCH, amount: amount.toString(), pad }) }).catch(() => null);
+  if (!r?.ok) throw new Error("Couldn't take the LATCH holder snapshot right now. Try again in a moment, or launch without a drop.");
+  const j = await r.json();
+  if (!/^0x[0-9a-f]{64}$/i.test(j.root || "")) throw new Error("The holder snapshot came back without a root.");
+  // rebuild the list from the chain before anything is signed; any difference stops here, before the wallet opens
+  try { await checkDrop({ api: SCAN_API, root: j.root, amount, holdersOf: LATCH, snapshotBlock: j.snapshotBlock, client: pub, locks: HUB_ADDR?.locks, pad }); }
+  catch (e) { throw new Error(`The holder list didn't match the chain (${e.message}). Nothing was sent to your wallet. Try again, or launch without a drop.`); }
+  return { bps: dropBps, root: j.root, holdersOf: LATCH, snapshotBlock: BigInt(j.snapshotBlock) };
+}
+
+const num = (s) => { const t = String(s).replace(/[, _]/g, ""); if (!/^\d+(\.\d+)?$/.test(t)) return null; const [w, f = ""] = t.split("."); return BigInt(w) * E + BigInt((f + "0".repeat(18)).slice(0, 18)); };
+
+function read() {
+  const errs = [];
+  const supply = num($("supply").value);
+  const pct = (v) => { const p = Number(v); return supply && p > 0 && p <= 100 ? (supply * BigInt(Math.round(p * 1e6))) / 100_000_000n : null; };
+  const c = { flags: 0, maxTx: 0n, capStart: 0n, capEnd: 0n, rampSecs: 0, openTs: 0n, unlockTs: 0n, hoursStart: 0, hoursEnd: 0, weekdayMask: 0, lot: 0n };
+  for (const b of form.querySelectorAll('input[name="rule"]:checked')) c.flags |= Number(b.value);
+  if (c.flags & FLAGS.MAX_TX) { c.maxTx = pct($("maxPct").value); if (!c.maxTx) errs.push("Max per transfer needs a percentage above zero."); }
+  if (c.flags & FLAGS.WALLET_CAP) {
+    c.capStart = pct($("capStart").value); c.capEnd = pct($("capEnd").value); c.rampSecs = Number($("ramp").value);
+    if (!c.capStart || !c.capEnd) errs.push("The wallet cap needs both percentages above zero.");
+    else if (c.capEnd < c.capStart) errs.push("The later wallet cap must be at least the launch cap.");
+    if (!c.rampSecs && c.capStart) c.capEnd = c.capStart;
+  }
+  if (c.flags & FLAGS.OPEN_AT) { c.openTs = BigInt(Math.floor(new Date($("openAt").value).getTime() / 1000) || 0); if (!c.openTs) errs.push("Pick an opening time."); }
+  if (c.flags & FLAGS.HOURS) { c.hoursStart = Number($("hStart").value); c.hoursEnd = Number($("hEnd").value); if (c.hoursStart === c.hoursEnd) errs.push("Trading hours must start and end at different times."); }
+  if (c.flags & FLAGS.WEEKDAYS) { for (const d of form.querySelectorAll('input[name="day"]:checked')) c.weekdayMask |= 1 << Number(d.value); if (!c.weekdayMask) errs.push("Pick at least one trading day."); }
+  if (c.flags & FLAGS.LOCKUP) { c.unlockTs = BigInt(Math.floor(new Date($("unlockAt").value).getTime() / 1000) || 0); if (!c.unlockTs) errs.push("Pick an unlock time."); }
+  if (c.flags & FLAGS.LOTS) {
+    c.lot = num($("lot").value) || 0n;
+    if (!c.lot) errs.push("The lot size must be above zero.");
+    else if (supply && c.lot > supply) errs.push("The lot can't be bigger than the supply.");
+    else if (c.flags & FLAGS.MAX_TX && c.maxTx && c.lot > c.maxTx) errs.push("The lot must fit inside the max per transfer, or nothing could ever move.");
+    else if (c.flags & FLAGS.WALLET_CAP && c.capStart && c.lot > c.capStart) errs.push("The lot must fit inside the wallet cap, or nobody could ever hold one.");
+  }
+  const nowS = Math.floor(Date.now() / 1000);
+  if (c.flags & FLAGS.OPEN_AT && Number(c.openTs) > nowS + 30 * 86400) errs.push("The coin must open within 30 days.");
+  if (c.flags & FLAGS.LOCKUP && Number(c.unlockTs) > nowS + 90 * 86400) errs.push("A lock-up can last at most 90 days.");
+  const name = $("name").value.trim(), symbol = $("symbol").value.trim().toUpperCase(), uri = $("uri").value.trim();
+  const bytes = (x) => new TextEncoder().encode(x).length;
+  if (!name) errs.push("Give the coin a name."); else if (bytes(name) > 32) errs.push("The name can be at most 32 characters.");
+  if (!symbol) errs.push("Give the coin a symbol."); else if (bytes(symbol) > 10) errs.push("The symbol can be at most 10 characters.");
+  if (uri && !/^(ipfs:\/\/|https:\/\/)[^\s<>"']+$/.test(uri)) errs.push("The metadata link must start with ipfs:// or https://.");
+  if (bytes(uri) > 200) errs.push("The metadata link can be at most 200 characters.");
+  if (!supply || supply < E) errs.push("Supply must be at least 1 coin.");
+  else if (supply > 10n ** 36n) errs.push("Supply can be at most 1,000,000,000,000,000,000 coins.");
+  const out = { name, symbol, uri, supply: supply || 0n, claims: c, virtualHype: BigInt($("virtual").value) * E, creatorShareBps: Number($("share").value) * 100, errs };
+  if (info?.pair) {
+    const kind = $("pair").value;
+    out.feeBps = Math.round(Number($("fee").value) * 100);
+    out.creatorBps = Number($("crShare").value) * 100;
+    out.rewardsBps = Number($("rwShare").value) * 100;
+    out.burnBps = Number($("bnShare").value) * 100;
+    if (out.creatorBps + out.rewardsBps + out.burnBps > 10000) errs.push("Your share, holder rewards and burns can't add up to more than 100%.");
+    if (info?.v3) {
+      out.rules = [];
+      for (const b of form.querySelectorAll('input[name="mod"]:checked')) {
+        const m = MODS[Number(b.value)];
+        try { out.rules.push({ id: m.id, params: m.enc() }); } catch { errs.push(`Check the settings for ${m.name}.`); }
+      }
+      if (out.rules.length > 6) errs.push("Pick at most six rules from the library.");
+      const sn = Number($("snBps").value);
+      out.sniperBps = sn ? sn * 100 : 0;
+      out.sniperSecs = sn ? Number($("snMins").value) * 60 : 0;
+      if (sn && out.sniperBps <= out.feeBps) errs.push("The sniper fee must start above your trading fee.");
+      if (info?.v4) readV4(out, errs);
+    }
+    if (kind === "hype") { out.quote = WHYPE; out.virtualQuote = out.virtualHype; }
+    else {
+      out.quote = kind === "latch" ? LATCH : pairState.addr;
+      if (!out.quote) errs.push(pairState.msg || "Paste the Latch coin's address.");
+      out.virtualQuote = pairState.supply ? (pairState.supply * BigInt($("pdepth").value)) / 10000n : 0n;
+      if (out.quote && !out.virtualQuote) errs.push("Couldn't read the pair token's supply yet; try again in a moment.");
+    }
+  }
+  return out;
+}
+// the pair token, checked on chain when it changes
+const pairState = { key: "", addr: null, supply: 0n, sym: "", msg: "" };
+async function checkPair() {
+  if (!info?.pair) return;
+  const kind = $("pair").value;
+  document.getElementById("pair-addr-f").hidden = kind !== "coin";
+  document.getElementById("pair-depth-f").hidden = kind === "hype";
+  document.querySelector('select[name="virtual"]').closest("label").hidden = kind !== "hype";
+  const raw = kind === "latch" ? LATCH : kind === "coin" ? $("pairAddr").value.trim() : "";
+  if (kind === "hype") { Object.assign(pairState, { key: "hype", addr: null, supply: 0n, sym: "HYPE", msg: "" }); return paint(); }
+  if (raw === pairState.key) return;
+  Object.assign(pairState, { key: raw, addr: null, supply: 0n, sym: "", msg: "" });
+  const ok = document.getElementById("pair-ok");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(raw)) { pairState.msg = "Paste the Latch coin's address (0x followed by 40 hex characters)."; ok.textContent = ""; return paint(); }
+  ok.textContent = "· checking…";
+  try {
+    const a = getAddress(raw);
+    if (!(await pairable(a))) { pairState.msg = "That can't be a pair: it isn't a Latch coin, or its rules could hold up payments in it (a cap per transfer or per wallet, trading hours, weekdays, a lock-up or whole lots)."; ok.textContent = "· not allowed"; return paint(); }
+    const [sup, sym] = await Promise.all([pairSupply(a), pairSymbol(a)]);
+    if ($("pair").value === kind && (kind === "latch" ? LATCH : $("pairAddr").value.trim()) === raw) Object.assign(pairState, { addr: a, supply: sup, sym });
+    ok.textContent = `· $${sym} ✓`;
+  } catch { pairState.msg = "Couldn't read that token."; ok.textContent = ""; }
+  paint();
+}
+
+function paint() {
+  for (const o of form.querySelectorAll(".rule-opt")) o.classList.toggle("on", !!o.querySelector('input[name="rule"], input[name="mod"]')?.checked);
+  const d = read();
+  document.getElementById("sh-name").textContent = d.name || "Unnamed coin";
+  document.getElementById("sh-sym").textContent = `$${d.symbol || "—"}`;
+  document.getElementById("sh-supply").textContent = d.supply ? fmtNum(d.supply) : "—";
+  document.getElementById("sh-curve").textContent = `${$("virtual").value} HYPE`;
+  const lines = ruleLines(d.claims);
+  const row = (k, v) => `<li class="flex items-baseline gap-2 py-1"><span class="shrink-0">${esc(k)}</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span class="min-w-0 text-right text-ink">${esc(v)}</span></li>`;
+  const modLines = info?.v3 ? [...form.querySelectorAll('input[name="mod"]:checked')].map((b) => { const m = MODS[Number(b.value)]; let t = "on"; try { t = m.say(); } catch {} return [m.key, m.name, t]; }) : [];
+  const all = [...lines, ...modLines];
+  document.getElementById("sh-rules").innerHTML = all.length ? all.map(([, n, t]) => row(n, t)).join("") : `<li class="py-1 text-fg-2">No rules. This coin moves freely.</li>`;
+  if (info?.v3) {
+    const sn = Number($("snBps").value);
+    document.getElementById("sn-o").textContent = sn ? `${sn}%` : "off";
+    document.getElementById("sn-s-o").textContent = `${$("snMins").value} min`;
+    document.getElementById("sn-secs-f").hidden = !sn;
+  }
+  if (info?.pair) {
+    const fee = Number($("fee").value), cr = Number($("crShare").value), rw = Number($("rwShare").value), bn = Number($("bnShare").value);
+    document.getElementById("fee-o").textContent = `${fee.toFixed(1)}%`;
+    document.getElementById("cr-o").textContent = `${cr}%`;
+    document.getElementById("rw-o").textContent = `${rw}%`;
+    document.getElementById("bn-o").textContent = `${bn}%`;
+    document.getElementById("sb-o").textContent = cr + rw + bn > 100 ? "over 100%" : `${100 - cr - rw - bn}%`;
+    const sym = $("pair").value === "hype" ? "HYPE" : pairState.sym || "…";
+    document.getElementById("sh-pair").textContent = `${sym} · ${fee.toFixed(1)}%`;
+    document.getElementById("sh-rw").textContent = `${rw}%`;
+    document.getElementById("sh-bn").textContent = `${bn}%`;
+    document.getElementById("sh-me").textContent = `${cr}%`;
+    document.getElementById("sh-bb").textContent = `${Math.max(0, 100 - cr - rw - bn)}%`;
+    document.getElementById("sh-curve").textContent = $("pair").value === "hype" ? `${$("virtual").value} HYPE` : `${(Number($("pdepth").value) / 100).toFixed(1)}% of ${sym} supply`;
+    if (info?.v4) paintV4(d);
+    return syncUrl(d);
+  }
+  const me = Number($("share").value);
+  document.getElementById("share-o").textContent = document.getElementById("split-me-l").textContent = document.getElementById("sh-me").textContent = me + "%";
+  document.getElementById("split-bb-l").textContent = document.getElementById("sh-bb").textContent = 100 - me + "%";
+  syncUrl(d);
+}
+function syncUrl(d) {
+  const keys = RULES.filter((r) => d.claims.flags & r.flag).map((r) => r.key);
+  { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
+}
+{ const q = new URLSearchParams(location.search); for (const k of ["name", "symbol", "uri"]) if (q.get(k)) $(k).value = q.get(k).slice(0, k === "uri" ? 200 : 32); if (q.get("uri")) form.querySelector("details")?.setAttribute("open", ""); }
+form.addEventListener("input", paint); form.addEventListener("change", paint);
+paint();
+
+const go = document.getElementById("go"), notice = document.getElementById("notice"), steps = document.getElementById("steps");
+
+if (!live()) {
+  notice.hidden = false;
+  notice.innerHTML = "<b>Launching opens the moment Latch goes live on Elysium.</b> Everything here already works except the final signature: build your rule sheet now, and this page switches on by itself.";
+  go.disabled = true; go.textContent = "Opens at launch";
+} else {
+  info = await padInfo().catch(() => null);
+  if (info) {
+    document.getElementById("sh-fee").textContent = info.launchFee ? `${fmtNum(info.launchFee, 4)} HYPE` : "free";
+    $("share").max = String(info.maxCreatorShareBps / 100);
+    if (info.v3) document.getElementById("v3-sec").hidden = false;
+    if (info.v4) { document.getElementById("v4-sec").hidden = false; document.getElementById("sh-v4-row").hidden = false; }
+    if (info.v5) {
+      document.getElementById("pqc-box").hidden = false;
+      document.getElementById("drop-note").textContent = "A snapshot of LATCH holders is taken when you sign (wallets and Latch vaults; locked LATCH counts for its owner). Each claims their share from the coin page within 30 days; what's left is burned. The drop is off the curve, so the curve sells the rest.";
+    }
+    if (info.pair) {
+      document.getElementById("pair-sec").hidden = false;
+      document.getElementById("share-sec").hidden = true;
+      for (const id of ["sh-pair-row", "sh-rw-row", "sh-bn-row"]) document.getElementById(id).hidden = false;
+      document.getElementById("sh-bb-n").textContent = "Fee to Snowball";
+      document.getElementById("lf-note").textContent = info.v3
+        ? "The launch fee fills the coin's Snowball (for LATCH pairs it's swapped for LATCH on Montra first), and the launch itself opens the coin's Uniswap pool with it, so DEX sites can list the coin from its first block. Every roll after deepens the pool, locked for good. Pairs with another Latch coin: the fee goes to Latch and the pool opens on the first trade. Gas is paid in HYPE."
+        : "HYPE pairs: the launch fee seeds the coin's Snowball. Other pairs: it goes to Latch. Every coin's Snowball opens its Uniswap pool on the first roll and deepens it after, locked for good. Gas is paid in HYPE.";
+      form.addEventListener("change", (e) => { if (["pair", "pairAddr"].includes(e.target.name)) checkPair(); });
+      form.addEventListener("input", (e) => { if (e.target.name === "pairAddr") checkPair(); });
+      checkPair();
+    } else if (info.snowball) {
+      document.getElementById("split-bb-w").textContent = "rolls into the coin's locked Uniswap pool (Snowball)";
+      document.getElementById("sh-bb-n").textContent = "Fee to Snowball";
+      document.getElementById("lf-note").textContent = "The launch fee seeds the coin's Snowball: its first roll opens the coin's Uniswap pool, so DEX sites list it, and every roll after deepens it. That liquidity is locked for good. Gas is paid in HYPE and shown by your wallet.";
+    }
+  }
+}
+const say = (items) => (steps.innerHTML = items.map(([c, t]) => `<li class="${c}">${t}</li>`).join(""));
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const d = read();
+  if (d.errs.length) return say(d.errs.map((t) => ["err", esc(t)]));
+  go.disabled = true;
+  say([["now", "Confirm in your wallet"]]);
+  try {
+    if (info?.v4) {
+      if (!wallet.account) await wallet.connect();
+      d.payees = d.payees.map((p) => ({ ...p, to: p.to === "me" ? wallet.account : p.to }));
+      d.dropCfg = { bps: 0, root: "0x" + "00".repeat(32), holdersOf: "0x0000000000000000000000000000000000000000", snapshotBlock: 0n };
+      if (d.dropBps) { say([["now", "Taking the LATCH holder snapshot"]]); d.dropCfg = await snapshot(d.supply, d.dropBps); say([["done", "Snapshot taken"], ["now", "Confirm in your wallet"]]); }
+    }
+    const r = await launch({ ...d, launchFee: info?.launchFee ?? 0n });
+    say([["done", "Launched on Elysium"], ["done", `<a href="coin.html?c=${r.token}">Open your coin →</a> · <a href="${explorer("tx", r.tx)}" target="_blank" rel="noopener">transaction ↗︎</a>`]]);
+    toast("Launched. Your coin is trading.");
+  } catch (err) {
+    say([["err", esc(explain(err))]]);
+    go.disabled = false;
+  }
+});

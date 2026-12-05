@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LatchScan · every coin on Elysium, Solana, Ethereum and Robinhood Chain</title>
+<meta name="description" content="Charts, trades and pools for every Latch coin and every DEX pool on Elysium, read from the chain, plus the active coins on Solana, Ethereum and Robinhood Chain, Pons included.">
+<meta property="og:title" content="LatchScan · every coin, charted">
+<meta property="og:description" content="Every Latch coin and every DEX pool on Elysium, plus Solana, Ethereum and Robinhood Chain.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/scan.css">
+<script type="module" src="dist/scan.js"></script>
+</head>
+<body>
+<main>
+  <!-- the list: every coin -->
+  <div id="v-list" hidden>
+    <div class="wrap ptitle">
+      <p class="k">LatchScan · <span id="l-k">Elysium</span></p>
+      <h1 style="margin:0">Every coin, <em>charted</em>.</h1>
+      <p style="margin-top:12px" id="l-sub">Every Latch coin and every DEX pool on Elysium, read straight from the chain, with the active coins on Solana, Ethereum and Robinhood Chain, Pons included. Listing is automatic and free.</p>
+      <div class="sc-chains" id="chains" role="tablist" aria-label="Chain"></div>
+      <div class="stats" id="l-stats"><div><small>Coins</small><b>—</b></div><div><small>24h volume</small><b>—</b></div><div><small>HYPE</small><b>—</b></div><div><small>Indexed to block</small><b>—</b></div></div>
+    </div>
+    <div class="wrap sc-body">
+      <div class="sc-bar">
+        <div class="sc-sort" id="sorts" role="tablist" aria-label="Sort coins"></div>
+        <label class="sc-find"><span class="sr">Find a coin</span><input type="text" id="find" placeholder="Name, symbol or address · Enter searches every chain" autocomplete="off"></label>
+      </div>
+      <div class="sc-scroll"><table class="trades sc-table"><thead id="l-head"></thead><tbody id="l-rows"><tr><td colspan="9" class="empty">Reading the index…</td></tr></tbody></table></div>
+      <button type="button" class="btn ghost wide" id="l-more" hidden style="margin-top:14px">More coins</button>
+      <p class="sc-src" id="l-src"></p>
+    </div>
+  </div>
+
+  <!-- one coin -->
+  <div id="v-coin" hidden>
+    <div class="wrap ptitle">
+      <p class="k"><a href="scan" class="sc-back">LatchScan</a> · <span id="c-kind">coin</span></p>
+      <div class="coin-h"><div class="coin-av" id="c-av">·</div><div><h1 id="c-title" style="margin:0">Reading…</h1><p class="sc-addr" id="c-addr"></p></div></div>
+      <p id="c-desc" style="margin-top:14px" hidden></p>
+      <p class="sc-links" id="c-links"></p>
+      <div class="stats"><div><small>Price</small><b id="c-price">—</b></div><div><small>Market cap</small><b id="c-mcap">—</b></div><div><small>24h</small><b id="c-chg">—</b></div><div><small>Holders</small><b id="c-holders">—</b></div></div>
+    </div>
+    <div class="wrap grid2">
+      <div>
+        <section class="panel"><div class="sc-h"><h2>Chart</h2><div class="sc-tf" id="tf" role="tablist" aria-label="Candle size"><button type="button" data-tf="5m" aria-pressed="false">5m</button><button type="button" data-tf="15m" aria-pressed="true">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1d</button></div></div>
+          <div id="c-chart" class="sc-chart"></div>
+        </section>
+        <section class="panel"><h2>Trades</h2><p class="sub">Every buy and sell on the coin's Latch curve and its Uniswap pool.</p>
+          <div class="sc-scroll"><table class="trades"><thead><tr><th>Side</th><th class="r">Coins</th><th class="r" id="c-unit">Paid</th><th class="r">Price</th><th>Trader</th><th>Where</th><th class="r">When</th></tr></thead><tbody id="c-trades"></tbody></table></div>
+          <button type="button" class="btn ghost wide" id="c-more" hidden style="margin-top:14px">Older trades</button>
+        </section>
+      </div>
+      <aside>
+        <section class="panel"><h2>Findings</h2><p class="sub">What LatchScan has verified about this coin, recalled from its memory on the Tree of Life spine.</p><ul class="sc-finds" id="cf-list"><li class="empty">Reading…</li></ul></section>
+        <section class="panel"><h2>Trade it</h2><p class="sub">Buy and sell on Latch, where its rules run on every transfer.</p><a class="btn wide" id="c-trade" href="#">Open on Latch</a></section>
+        <section class="panel"><h2>Market</h2>
+          <div class="quote" style="margin:0"><div><span>Price in USD</span><b id="m-usd">—</b></div><div><span>Market cap in USD</span><b id="m-mcap">—</b></div><div><span>24h volume</span><b id="m-vol">—</b></div><div><span>24h trades</span><b id="m-n">—</b></div><div><span>Supply</span><b id="m-supply">—</b></div><div><span>Creator</span><b id="m-creator">—</b></div><div><span>Launched</span><b id="m-when">—</b></div><div><span>Uniswap pool</span><b id="m-pool">—</b></div></div>
+        </section>
+        <section class="panel"><h2>Holders</h2><p class="sub">The 100 largest balances. Coins in the curve, the pool and locks are marked.</p><ol class="sc-holders" id="c-holders-l"></ol></section>
+        <section class="panel" id="p-edit" hidden><h2>Edit the profile</h2><p class="sub">You launched this coin, so you can set what LatchScan shows for it. Your wallet signs the text; nothing is sent on chain and it costs nothing.</p>
+          <div class="sc-form">
+            <label class="field"><span>About</span><textarea id="p-desc" rows="4" maxlength="600"></textarea></label>
+            <label class="field"><span>Website (https://)</span><input type="text" id="p-web" maxlength="200"></label>
+            <label class="field"><span>X handle</span><input type="text" id="p-x" maxlength="16"></label>
+            <label class="field"><span>Telegram</span><input type="text" id="p-tg" maxlength="33"></label>
+            <button type="button" class="btn wide" id="p-save">Sign and save</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- one wallet -->
+  <div id="v-wallet" hidden>
+    <div class="wrap ptitle">
+      <p class="k"><a href="scan" class="sc-back">LatchScan</a> · wallet on Elysium</p>
+      <h1 id="w-title" style="margin:0">Wallet</h1>
+      <p class="sc-addr" id="w-addr"></p>
+      <div class="stats"><div><small>Latch coins held</small><b id="w-n">—</b></div><div><small>Value</small><b id="w-val">—</b></div><div><small>Trades</small><b id="w-trades">—</b></div><div><small>Coins launched</small><b id="w-made">—</b></div></div>
+    </div>
+    <div class="wrap grid2">
+      <div>
+        <section class="panel"><h2>Holdings</h2><div class="sc-scroll"><table class="trades"><thead><tr><th>Coin</th><th class="r">Balance</th><th class="r">Value</th></tr></thead><tbody id="w-hold"></tbody></table></div></section>
+        <section class="panel"><h2>Trades</h2><div class="sc-scroll"><table class="trades"><thead><tr><th>Side</th><th>Coin</th><th class="r">Coins</th><th class="r">Paid</th><th>Where</th><th class="r">When</th></tr></thead><tbody id="w-tr"></tbody></table></div></section>
+        <section class="panel"><h2>Swaps on Elysium</h2><p class="sub">Every DEX on Elysium, the last 7 days.</p><div class="sc-scroll"><table class="trades"><thead><tr><th>Side</th><th>Coin</th><th class="r">Coins</th><th class="r">Paid</th><th class="r">USD</th><th class="r">When</th></tr></thead><tbody id="w-sw"><tr><td colspan="6" class="empty">Reading…</td></tr></tbody></table></div></section>
+      </div>
+      <aside><section class="panel"><h2>Findings</h2><p class="sub">What LatchScan has verified about this wallet, recalled from its memory on the Tree of Life spine.</p><ul class="sc-finds" id="wf-list"><li class="empty">Reading…</li></ul></section>
+        <section class="panel"><h2>Launched</h2><ul class="rulelist" id="w-made-l"></ul></section></aside>
+    </div>
+  </div>
+
+  <!-- one pool, any chain -->
+  <div id="v-pool" hidden>
+    <div class="wrap ptitle">
+      <p class="k"><a href="scan" class="sc-back" id="p-back">LatchScan</a> · <span id="p-kind">pool</span></p>
+      <div class="coin-h"><div class="coin-av" id="p-av">·</div><div><h1 id="p-title" style="margin:0">Reading…</h1><p class="sc-addr" id="p-addr"></p></div></div>
+      <p class="sc-links" id="p-links"></p>
+      <div class="stats"><div><small>Price</small><b id="p-price">—</b></div><div><small>Market cap</small><b id="p-mcap">—</b></div><div><small>24h</small><b id="p-chg">—</b></div><div><small>Liquidity</small><b id="p-liq">—</b></div></div>
+    </div>
+    <div class="wrap grid2">
+      <div>
+        <section class="panel"><div class="sc-h"><h2>Chart</h2><div class="sc-tf" id="p-tf" role="tablist" aria-label="Candle size"><button type="button" data-tf="5m" aria-pressed="false">5m</button><button type="button" data-tf="15m" aria-pressed="true">15m</button><button type="button" data-tf="1h" aria-pressed="false">1h</button><button type="button" data-tf="4h" aria-pressed="false">4h</button><button type="button" data-tf="1d" aria-pressed="false">1d</button></div></div>
+          <div id="p-chart" class="sc-chart"></div>
+        </section>
+        <section class="panel"><h2>Trades</h2><p class="sub" id="p-tsub"></p>
+          <div class="sc-scroll"><table class="trades"><thead><tr><th>Side</th><th class="r">Coins</th><th class="r" id="p-unit">Paid</th><th class="r">USD</th><th>Trader</th><th class="r">When</th></tr></thead><tbody id="p-trades"></tbody></table></div>
+          <button type="button" class="btn ghost wide" id="p-more" hidden style="margin-top:14px">Older trades</button>
+        </section>
+      </div>
+      <aside>
+        <section class="panel"><h2>Findings</h2><p class="sub">What LatchScan has verified about this coin, recalled from its memory on the Tree of Life spine.</p><ul class="sc-finds" id="pf-list"><li class="empty">Reading…</li></ul></section>
+        <section class="panel"><h2>Market</h2>
+          <div class="quote" style="margin:0"><div><span>Price in USD</span><b id="pm-usd">—</b></div><div><span>Price in the pair</span><b id="pm-px">—</b></div><div><span>24h volume</span><b id="pm-vol">—</b></div><div><span>24h trades</span><b id="pm-n">—</b></div><div><span>Where</span><b id="pm-dex">—</b></div><div><span>Pool opened</span><b id="pm-when">—</b></div><div><span>Last trade</span><b id="pm-last">—</b></div></div>
+        </section>
+        <section class="panel"><h2>Other pools</h2><p class="sub">The same coin elsewhere, busiest first.</p><ul class="rulelist" id="p-others"></ul></section>
+        <section class="panel"><h2>Launch with rules</h2><p class="sub">A coin launched on Latch carries rules that run on every transfer: a sniper fee, wallet caps, cooldowns, holder rewards.</p><a class="btn wide" href="launch.html">Launch on Latch</a><a class="btn ghost wide" href="simulation" style="margin-top:10px">Try the rules first</a></section>
+        <p class="sc-src" id="p-src"></p>
+      </aside>
+    </div>
+  </div>
+
+  <!-- one post-quantum vault -->
+  <div id="v-vault" hidden>
+    <div class="wrap ptitle">
+      <p class="k"><a href="scan" class="sc-back">LatchScan</a> · vault on Elysium</p>
+      <h1 id="vt-title" style="margin:0">Vault</h1>
+      <p class="sc-addr" id="vt-addr"></p>
+      <p id="vt-sum" style="margin-top:14px"></p>
+      <div class="stats"><div><small>Mode</small><b id="vt-mode">—</b></div><div><small>Owner wallet</small><b id="vt-owner">—</b></div><div><small>Signing keys left</small><b id="vt-leaves">—</b></div><div><small>HYPE received</small><b id="vt-hype">—</b></div></div>
+    </div>
+    <div class="wrap grid2">
+      <div>
+        <section class="panel"><h2>Pending owner requests</h2><p class="sub">Requests from the owner wallet wait out the delay before they can run. If you did not make one of these, open the signer and veto it with your 24 words before it is ready.</p>
+          <div class="sc-scroll"><table class="trades"><thead><tr><th>#</th><th>Action</th><th class="r">Ready</th><th class="r">Asked</th></tr></thead><tbody id="vt-pending"></tbody></table></div>
+        </section>
+        <section class="panel"><h2>History</h2>
+          <div class="sc-scroll"><table class="trades"><thead><tr><th>Event</th><th class="r">When</th></tr></thead><tbody id="vt-events"></tbody></table></div>
+        </section>
+      </div>
+      <aside>
+        <section class="panel"><h2>Alerts</h2><p class="sub">Every event on this vault is in a feed. Follow it in any feed reader, or in a service that turns feeds into email or phone alerts. LatchScan keeps nothing about who follows it.</p>
+          <label class="field"><span>Feed address</span><input type="text" id="vt-feed" readonly></label>
+          <button type="button" class="btn ghost wide" id="vt-copy" style="margin-top:10px">Copy feed address</button>
+        </section>
+        <section class="panel"><h2>Policy</h2><p class="sub">Fixed when the vault was made. Nothing can change it.</p>
+          <div class="quote" style="margin:0"><div><span>Delay on owner requests</span><b id="vt-delay">—</b></div><div><span>Owner locked out if the canary fires</span><b id="vt-canary">—</b></div><div><span>Freeze codes</span><b id="vt-freeze">—</b></div><div><span>Signing key</span><b id="vt-key" class="sc-addr">—</b></div><div><span>Made</span><b id="vt-made">—</b></div></div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <div class="wrap" id="v-err" hidden><p class="notice" id="err-t"></p></div>
+</main>
+</body>
+</html>

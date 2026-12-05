@@ -1,0 +1,7 @@
+{
+  "name": "Latch Coin",
+  "symbol": "LATCHED",
+  "description": "The Latch launchpad's own coin, on Elysium, paired with LATCH. It trades only on Latch, priced in LATCH: pay with LATCH, or with plain HYPE on latchedpad.com (swapped for LATCH on Montra in the same transaction). No wallet holds more than 2%, buying is FOMO-only, and there are no wallet-to-wallet transfers. Holders of 1%+ earn LATCH every 30 minutes.",
+  "image": "https://latchedpad.com/meta/latched.png",
+  "external_url": "https://latchedpad.com"
+}
