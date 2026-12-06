@@ -6,17 +6,26 @@ Dates, entries and winners are kept up to date on [latchedpad.com/hackathon.html
 
 ## What winners get
 
-There are no cash or token prizes. Winners get:
+There are 15 winners and no cash or token prizes. 1st place is scored on market cap and volume, 2nd and 3rd are picked by a panel from all entries, and the panel then picks two winners in each of the six categories from the rest.
+
+**The top three** (1st, 2nd and 3rd overall) each get:
 
 - **A promotional campaign.** A custom film and image card for the coin, made in the same style as the LatchedPad trailers. Two posts about it from [@latchedpad](https://x.com/latchedpad), and a slot on a Spaces or stream to walk through the launch.
-- **A listing on the homepage.** A week in the top spot on latchedpad.com when results are announced, then a place in the winners row that stays up.
-- **First launches on v5.** Winners launch first on LatchPadV5 once it is live, with vaults that count as holders. They use the same contracts and terms as everyone else, just earlier.
+- **The top spot on the homepage.** A week at the top of latchedpad.com when results are announced, then a place in the winners row that stays up.
+- **First launches on v5.** The top three launch first on LatchPadV5 once it is live, with vaults that count as holders. They use the same contracts and terms as everyone else, just earlier.
 - **A security review, if they want one.** The team reviews the winner's setup, and for the builder track their code too. The report is published only if the winner agrees.
+
+**The twelve category winners** (two in each category) each get:
+
+- **An image card and a post.** A card for the coin in the LatchedPad style, and a post about it from [@latchedpad](https://x.com/latchedpad).
+- **A place on the homepage,** in the winners row that stays up.
+- **Early launches on v5,** straight after the top three.
+- **A winner tag on LatchScan.**
 
 Every entrant gets:
 
 - **A config review before launch.** Send your rules, stages, fee split and drop, and get a written check back: rules that clash, a cap that would block your own pool, stages set too close together.
-- **A hackathon tag on LatchScan,** on the coin's page and in the lists. Winners get a winner tag.
+- **A hackathon tag on LatchScan,** on the coin's page and in the lists.
 - **Help testing on a private fork.** Build and test free on a private fork of Elysium with the scripts in `evm/scripts`. We'll help you get one running.
 
 ### The launch fee
@@ -49,21 +58,33 @@ For the builder track, build your tool in a fork of this repository, or in a pub
 
 ## How entries are judged
 
-A panel judges every entry on:
+### 1st place: market cap and volume
+
+1st place goes to the coin with the highest score, where market cap and trading volume count equally:
+
+- **Market cap** is taken at the snapshot. **Volume** is the coin's trading volume over the 7 days after its launch.
+- Each coin's market cap is divided by the highest market cap among the entries, and its volume by the highest volume. The score is half of one plus half of the other.
+- Trades by the creator's wallets, and trades between wallets funded from the same source, don't count toward volume.
+- The snapshot is taken at a time that is not announced in advance, after every coin has had its 7 days.
+
+Only coins launched on LatchedPad during the hackathon can take 1st place.
+
+### 2nd, 3rd and the category winners: the panel
+
+A panel picks 2nd and 3rd from all entries, then two winners in each category from the rest, on:
 
 - **Design.** How well the rules, stages, fees and Hub features fit the coin, and how clearly they are explained to buyers.
-- **Holder health.** Distinct holders still holding a minimum balance 7 days after launch, leaving out the creator's wallets and wallets funded from the same source. The snapshot is taken at a time that is not announced in advance.
+- **Holder health.** Distinct holders still holding a minimum balance 7 days after launch, leaving out the creator's wallets and wallets funded from the same source.
 - **Use of LatchedPad.** How much of what LatchedPad offers the coin puts to work.
 - **For the builder track:** how useful the tool is, the quality of the code, and whether it is open source.
-
-Price and trading volume are not scored.
 
 ## Rules
 
 - A coin must launch on LatchedPad on Elysium between the opening and closing dates.
-- A team can enter more than one category with the same coin, and wins at most one.
+- A team can enter more than one category with the same coin, and wins at most one place: a top-three place or one category.
 - No wash trading, no holders made up from related wallets, and no impersonation of another project or person. Entries that do any of these are removed.
 - Describe your coin honestly. Don't promise returns or price targets.
+- If a category has fewer than two strong entries, its places can go to the next best entries overall.
 - The judges' decision is final. The results are published with a short reason for each winner.
 
 ## About the security reviews

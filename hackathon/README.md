@@ -36,6 +36,6 @@ Each entry:
 
 `category` is one of: `rules` (best rule design), `stages` (best stage plan), `fees` (best fee split for a community), `hub` (best use of the Hub), `drop` (best holder drop), `build` (builder track). To enter more than one category, add one entry for each.
 
-Winners use the same fields, plus `note` (a short reason the coin won) and `review` (a link to the published security review, or blank if the team kept it private).
+There are 15 winners. Winners use the same fields, plus `place` (`1`, `2` or `3` for the top three; leave it out for the twelve category winners), `note` (a short reason the coin won) and `review` (a link to the published security review, or blank if the team kept it private).
 
 Leave out anything you don't want public. Never put private keys, seed phrases or personal details in this file.

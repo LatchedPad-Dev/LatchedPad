@@ -20,29 +20,37 @@
   <div class="wrap ptitle">
     <p class="k" id="hk-status">Hackathon · Elysium</p>
     <h1 style="margin:0">The LatchedPad <em>Hackathon.</em></h1>
-    <p style="margin-top:12px;max-width:44em">Design a coin with its own rules, launch it on Elysium, and show what programmable coins can do. Or build a tool on the open-source repo. Winners get a promotional campaign, a place on the homepage, first launches on v5, and a security review if they want one.</p>
+    <p style="margin-top:12px;max-width:44em">Design a coin with its own rules, launch it on Elysium, and show what programmable coins can do. Or build a tool on the open-source repo. There are 15 winners. The top three get a promotional campaign, the top spot on the homepage, first launches on v5 and a security review. Twelve category winners get an image card and a post, a place on the homepage, and early launches on v5.</p>
     <div class="stats" id="hk-dates"></div>
     <p style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px"><a id="hk-enter" class="btn" href="#" target="_blank" rel="noopener">Enter</a><a id="hk-rules" class="btn ghost" href="#" target="_blank" rel="noopener">Read the rules</a></p>
   </div>
 
   <div class="wrap" id="hk-winners-w" hidden>
-    <section class="panel"><h2>Winners</h2><p class="sub">Each winner's coin, its category, and why it won.</p><ul id="hk-winners" class="rulelist hk"></ul></section>
+    <section class="panel"><h2>Winners</h2><p class="sub">The top three, then the category winners, with why each one won.</p><ul id="hk-winners" class="rulelist hk"></ul></section>
   </div>
 
   <div class="wrap grid2">
     <div>
-      <section class="panel"><h2>What winners get</h2>
+      <section class="panel"><h2>The top three</h2><p class="sub">1st place is scored on market cap and volume. 2nd and 3rd are picked by the panel.</p>
         <ul class="rulelist hk">
           <li><span>Campaign</span><span>A custom film and image card for the coin, in the style of the LatchedPad trailers. Two posts from @latchedpad, and a slot on a Spaces or stream to walk through the launch.</span></li>
-          <li><span>Homepage</span><span>A week in the top spot on latchedpad.com when results are announced, then a place in the winners row that stays up.</span></li>
-          <li><span>v5 first</span><span>Winners launch first on LatchPadV5 once it is live, with vaults that count as holders. Same contracts and terms as everyone else, just earlier.</span></li>
-          <li><span>Review</span><span>A security review of the winner's setup, and their code for the builder track. Published only if they agree.</span></li>
+          <li><span>Homepage</span><span>A week at the top of latchedpad.com when results are announced, then a place in the winners row that stays up.</span></li>
+          <li><span>v5 first</span><span>The first launches on LatchPadV5 once it is live, with vaults that count as holders. Same contracts and terms as everyone else, just earlier.</span></li>
+          <li><span>Review</span><span>A security review of the setup, and the code for the builder track. Published only if they agree.</span></li>
+        </ul>
+      </section>
+      <section class="panel"><h2>Twelve category winners</h2><p class="sub">Two in each of the six categories, picked from the rest.</p>
+        <ul class="rulelist hk">
+          <li><span>Card and post</span><span>An image card for the coin in the LatchedPad style, and a post about it from @latchedpad.</span></li>
+          <li><span>Homepage</span><span>A place in the winners row on latchedpad.com that stays up.</span></li>
+          <li><span>v5 early</span><span>Launches on LatchPadV5 straight after the top three.</span></li>
+          <li><span>LatchScan</span><span>A winner tag on the coin's LatchScan page and in the lists.</span></li>
         </ul>
       </section>
       <section class="panel"><h2>What every entrant gets</h2>
         <ul class="rulelist hk">
           <li><span>Config review</span><span>Send your rules, stages, fee split and drop before launch, and get a written check back: rules that clash, a cap that would block your own pool, stages set too close together.</span></li>
-          <li><span>LatchScan tag</span><span>A hackathon tag on the coin's LatchScan page and in the lists. Winners get a winner tag.</span></li>
+          <li><span>LatchScan tag</span><span>A hackathon tag on the coin's LatchScan page and in the lists.</span></li>
           <li><span>Test on a fork</span><span>Build and test free on a private fork of Elysium with the scripts in the repo. We'll help you get one running.</span></li>
         </ul>
         <p class="sub" style="margin-top:14px">The launch fee is the same for everyone. It is fixed in the launcher's contract, and no one, the LatchedPad team included, can change or waive it. There are no cash or token prizes.</p>
@@ -59,12 +67,14 @@
       <section class="panel"><h2>Categories</h2><ul id="hk-cats" class="rulelist hk"></ul></section>
       <section class="panel"><h2>How entries are judged</h2>
         <ul class="rulelist hk">
+          <li><span>1st place</span><span>The highest score from market cap and volume, counted equally: market cap at the snapshot, and volume over the 7 days after launch, each divided by the highest among the entries. Trades by the creator's wallets, and between wallets funded from the same source, don't count.</span></li>
+          <li><span>The panel</span><span>Picks 2nd and 3rd from all entries, then two winners in each category from the rest.</span></li>
           <li><span>Design</span><span>How well the rules, stages, fees and Hub features fit the coin, and how clearly they are explained to buyers.</span></li>
-          <li><span>Holders</span><span>Distinct holders still holding a minimum balance 7 days after launch, leaving out the creator's wallets and wallets funded from the same source. The snapshot time is not announced in advance.</span></li>
+          <li><span>Holders</span><span>Distinct holders still holding a minimum balance 7 days after launch, leaving out the creator's wallets and wallets funded from the same source.</span></li>
           <li><span>Use</span><span>How much of what LatchedPad offers the coin puts to work.</span></li>
           <li><span>Builders</span><span>How useful the tool is, the quality of the code, and whether it is open source.</span></li>
         </ul>
-        <p class="sub" style="margin-top:14px">Price and trading volume are not scored. Wash trading, holders made up from related wallets, and impersonation get an entry removed.</p>
+        <p class="sub" style="margin-top:14px">The snapshot time is not announced in advance. Wash trading, holders made up from related wallets, and impersonation get an entry removed.</p>
       </section>
     </div>
   </div>

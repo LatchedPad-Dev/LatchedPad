@@ -9,7 +9,7 @@ import { PAD_ADDRESS, SNOW_PAD, SNOWBALL, PAIRPAD, PAIR_PAD, IMPL, DEPLOYER, CHA
 import { RULES, RULE_KEYS, CHECK_ORDER, SIM_DEFAULT_ENABLED, WEEKDAYS, FEES, fmt, refusalReason, simulateTransfer, buybackFigures, signedPct } from "../design/latch";
 import { LATCH_ROWS, renderLatch } from "../design/ascii-latch";
 import { GATE_END, GATE_START, gateCol, renderGates } from "../design/ascii-gates";
-import { HACKATHON as HK, STATUS as HK_STATUS, catName, fmtDate } from "../hackathon.js";
+import { HACKATHON as HK, STATUS as HK_STATUS, fmtDate, winnerLabel, sortedWinners } from "../hackathon.js";
 
 await chrome("home");
 const $ = (id) => document.getElementById(id);
@@ -23,12 +23,12 @@ if (HK.status !== "off") {
     soon: `Design a coin with its own rules, launch it on Elysium, or build on the open-source repo. Entries open${HK.opens ? ` on ${fmtDate(HK.opens)}` : " soon"}.`,
     open: `Entries are open${until(HK.closes, "until").slice(0, -1)}. Design a coin with its own rules and launch it on Elysium, or build on the open-source repo.`,
     judging: `Entries are closed and the judges are at work. Winners are announced${until(HK.results, "on")}`,
-    done: "The winners, judged on how their coins are designed and how their holders held up.",
+    done: "The 15 winners: the top three overall, then two in each category.",
   }[HK.status] || "";
   if (HK.winners.length) {
     const ol = $("hk-h-winners");
-    ol.innerHTML = HK.winners.map((w) => `<li class="border-r border-b border-foreground bg-background p-5 md:p-6">
-      <p class="eyebrow text-ink">${esc(catName(w.category))}</p>
+    ol.innerHTML = sortedWinners().map((w) => `<li class="border-r border-b border-foreground bg-background p-5 md:p-6">
+      <p class="eyebrow text-ink">${esc(winnerLabel(w))}</p>
       <p class="mt-3 font-serif text-3xl leading-none">${esc(w.name || "Unnamed coin")}${w.symbol ? ` <span class="font-mono text-sm text-fg-2">$${esc(w.symbol)}</span>` : ""}</p>
       ${w.team ? `<p class="mt-2 font-mono text-[0.72rem] text-fg-2">by ${esc(w.team)}</p>` : ""}
       ${/^0x[0-9a-fA-F]{40}$/.test(w.token || "") ? `<a href="scan?c=${w.token}" class="eyebrow mt-4 inline-block border-b border-foreground pb-0.5 hover:text-ink">LatchScan →</a>` : ""}</li>`).join("");

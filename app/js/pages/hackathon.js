@@ -1,7 +1,7 @@
 // The hackathon page: dates, categories, entries and winners, all from js/hackathon.js.
 import { chrome, esc } from "../ui.js";
 import { short } from "../chain.js";
-import { HACKATHON as H, CATEGORIES, STATUS, catName, fmtDate } from "../hackathon.js";
+import { HACKATHON as H, CATEGORIES, STATUS, catName, fmtDate, winnerLabel, sortedWinners } from "../hackathon.js";
 
 await chrome("hackathon");
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,7 @@ $("hk-cats").innerHTML = CATEGORIES.map(([, name, what]) => `<li><span>${esc(nam
 
 if (H.winners.length) {
   $("hk-winners-w").hidden = false;
-  $("hk-winners").innerHTML = H.winners.map((w) => `<li><span>${esc(catName(w.category))}</span><span>
+  $("hk-winners").innerHTML = sortedWinners().map((w) => `<li><span>${esc(winnerLabel(w))}</span><span>
     ${isAddr(w.token) ? `<a href="${scan(w.token)}">${coin(w)}</a>` : coin(w)}${w.team ? ` by ${esc(w.team)}` : ""}${w.note ? `<br><small>${esc(w.note)}</small>` : ""}${extras(w)}</span></li>`).join("");
 }
 if (H.entries.length) {

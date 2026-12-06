@@ -54,6 +54,14 @@ export function hackTag(token) {
 }
 export const hackOn = () => HACKATHON.status !== "off";
 export const catName = (k) => (CATEGORIES.find((c) => c[0] === k) || [k, k])[1];
+// 15 winners: a winner with "place" 1, 2 or 3 is in the top three; the rest are category winners (two per category)
+const placeOf = (w) => ([1, 2, 3].includes(Number(w.place)) ? Number(w.place) : 0);
+export const winnerLabel = (w) => (placeOf(w) ? `${["1st", "2nd", "3rd"][placeOf(w) - 1]} overall` : catName(w.category));
+/** The top three in order, then the category winners in category order. */
+export const sortedWinners = () => {
+  const order = (w) => (placeOf(w) || 10 + CATEGORIES.findIndex((c) => c[0] === w.category));
+  return [...HACKATHON.winners].sort((a, b) => order(a) - order(b));
+};
 /** "7 December 2026", or "7 December 2026, 00:00 UTC" when the date carries a time. */
 export const fmtDate = (d) => {
   const t = at(d);
