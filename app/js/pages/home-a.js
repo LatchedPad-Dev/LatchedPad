@@ -9,7 +9,7 @@ import { PAD_ADDRESS, SNOW_PAD, SNOWBALL, PAIRPAD, PAIR_PAD, IMPL, DEPLOYER, CHA
 import { RULES, RULE_KEYS, CHECK_ORDER, SIM_DEFAULT_ENABLED, WEEKDAYS, FEES, fmt, refusalReason, simulateTransfer, buybackFigures, signedPct } from "../design/latch";
 import { LATCH_ROWS, renderLatch } from "../design/ascii-latch";
 import { GATE_END, GATE_START, gateCol, renderGates } from "../design/ascii-gates";
-import { HACKATHON as HK, STATUS as HK_STATUS, fmtDate, winnerLabel, sortedWinners } from "../hackathon.js";
+import { HACKATHON as HK, STATUS as HK_STATUS, fmtDate, winnerLabel, sortedWinners, nextMark, tickTo } from "../hackathon.js";
 
 await chrome("home");
 const $ = (id) => document.getElementById(id);
@@ -17,10 +17,17 @@ const $ = (id) => document.getElementById(id);
 // the hackathon band: status, one line, and the winners once they are announced
 if (HK.status !== "off") {
   const sec = $("hackathon");
-  $("hk-h-status").textContent = HK_STATUS[HK.status] || "";
+  $("hk-h-status").textContent = HK.status === "soon" && HK.opens ? `Competition goes live ${fmtDate(HK.opens)}` : HK_STATUS[HK.status] || "";
+  const mark = nextMark();
+  if (mark) {
+    const pad = (n) => String(n).padStart(2, "0");
+    $("hk-h-count-l").textContent = mark.label;
+    $("hk-h-count").hidden = false;
+    tickTo(mark, (l) => { $("hk-h-count-v").textContent = `${l.d ? `${l.d}d ` : ""}${pad(l.h)}:${pad(l.m)}:${pad(l.s)}`; });
+  }
   const until = (d, pre) => (d ? ` ${pre} ${fmtDate(d)}.` : ".");
   $("hk-h-line").textContent = {
-    soon: `Design a coin with its own rules, launch it on Elysium, or build on the open-source repo. Entries open${HK.opens ? ` on ${fmtDate(HK.opens)}` : " soon"}.`,
+    soon: `The competition goes live${HK.opens ? ` on ${fmtDate(HK.opens)}` : " soon"}. Design a coin with its own rules and launch it on Elysium, or build on the open-source repo.`,
     open: `Entries are open${until(HK.closes, "until").slice(0, -1)}. Design a coin with its own rules and launch it on Elysium, or build on the open-source repo.`,
     judging: `Entries are closed and the judges are at work. Winners are announced${until(HK.results, "on")}`,
     done: "The 15 winners: the top three overall, then two in each category.",

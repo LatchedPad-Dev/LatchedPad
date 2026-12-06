@@ -1,7 +1,7 @@
 // The hackathon page: dates, categories, entries and winners, all from js/hackathon.js.
 import { chrome, esc } from "../ui.js";
 import { short } from "../chain.js";
-import { HACKATHON as H, CATEGORIES, STATUS, catName, fmtDate, winnerLabel, sortedWinners } from "../hackathon.js";
+import { HACKATHON as H, CATEGORIES, STATUS, catName, fmtDate, winnerLabel, sortedWinners, nextMark, tickTo } from "../hackathon.js";
 
 await chrome("hackathon");
 const $ = (id) => document.getElementById(id);
@@ -19,8 +19,18 @@ const extras = (x) => {
   return out.length ? `<br><small>${out.join(" · ")}</small>` : "";
 };
 
-$("hk-status").textContent = `Hackathon · ${STATUS[H.status] || "Elysium"}`;
-$("hk-dates").innerHTML = [["Opens", H.opens], ["Closes", H.closes], ["Results", H.results]]
+$("hk-status").textContent = H.status === "soon" && H.opens ? `Hackathon · Competition goes live ${fmtDate(H.opens)}` : `Hackathon · ${STATUS[H.status] || "Elysium"}`;
+
+// the countdown to whatever comes next: going live, entries closing, the results
+const mark = nextMark();
+if (mark) {
+  const pad = (n) => String(n).padStart(2, "0");
+  $("hk-count-l").textContent = mark.label;
+  $("hk-count-at").textContent = { soon: `Goes live ${fmtDate(H.opens)}`, open: `Entries close ${fmtDate(H.closes)}`, judging: `Winners announced ${fmtDate(H.results)}` }[H.status] || "";
+  $("hk-count").hidden = false;
+  tickTo(mark, (l) => { $("hk-d").textContent = l.d; $("hk-h").textContent = pad(l.h); $("hk-m").textContent = pad(l.m); $("hk-s").textContent = pad(l.s); });
+}
+$("hk-dates").innerHTML = [["Goes live", H.opens], ["Closes", H.closes], ["Results", H.results]]
   .map(([k, d]) => `<div><small>${k}</small><b>${d ? esc(fmtDate(d)) : "To be announced"}</b></div>`).join("");
 
 const enter = $("hk-enter");
@@ -28,7 +38,7 @@ if (H.status === "open") enter.href = H.enter;
 else {
   enter.removeAttribute("href"); enter.removeAttribute("target");
   enter.setAttribute("aria-disabled", "true"); enter.style.opacity = ".45"; enter.style.pointerEvents = "none";
-  enter.textContent = H.status === "soon" ? "Entries open soon" : "Entries closed";
+  enter.textContent = H.status === "soon" ? "Entries open at go-live" : "Entries closed";
 }
 $("hk-rules").href = H.rules;
 $("hk-list").href = H.list;

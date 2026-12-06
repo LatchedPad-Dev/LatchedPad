@@ -37,7 +37,7 @@ export const CATEGORIES = [
 ];
 
 export const STATUS = {
-  soon: "Coming soon",
+  soon: "Competition goes live soon",
   open: "Entries open",
   judging: "Judging",
   done: "Winners announced",
@@ -62,10 +62,27 @@ export const sortedWinners = () => {
   const order = (w) => (placeOf(w) || 10 + CATEGORIES.findIndex((c) => c[0] === w.category));
   return [...HACKATHON.winners].sort((a, b) => order(a) - order(b));
 };
+/** What the countdown counts down to now: going live, entries closing, or the results. null once nothing is ahead. */
+export function nextMark() {
+  const marks = { soon: ["Competition goes live in", HACKATHON.opens, false], open: ["Entries close in", HACKATHON.closes, true], judging: ["Winners announced in", HACKATHON.results, false] }[HACKATHON.status];
+  if (!marks) return null;
+  const t = at(marks[1], marks[2]);
+  return t && t > Date.now() ? { label: marks[0], at: t } : null;
+}
+/** Time left as days, hours, minutes and seconds. */
+export function left(t) {
+  const s = Math.max(0, Math.floor((t - Date.now()) / 1000));
+  return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60, done: s === 0 };
+}
+/** Calls `paint` every second until the mark passes, then reloads once so the page shows the next stage. */
+export function tickTo(mark, paint) {
+  const step = () => { const l = left(mark.at); paint(l); if (l.done) { setTimeout(() => location.reload(), 1500); return; } setTimeout(step, 1000 - (Date.now() % 1000)); };
+  step();
+}
 /** "7 December 2026", or "7 December 2026, 00:00 UTC" when the date carries a time. */
 export const fmtDate = (d) => {
   const t = at(d);
   if (!t) return "";
   const day = t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-  return /T/.test(d) ? `${day}, ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" })} UTC` : day;
+  return /T/.test(d) ? `${day} at ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" })} UTC` : day;
 };

@@ -64,7 +64,10 @@
     <div class="eyebrow flex items-baseline justify-between gap-6 text-fg-2"><span class="text-ink">Hackathon</span><span id="hk-h-status" class="text-right"></span></div>
     <div class="mt-6 grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
       <div><h2 class="font-serif text-[2.4rem] leading-[0.98] tracking-normal md:text-6xl">The LatchedPad <em class="text-ink">Hackathon.</em></h2><p id="hk-h-line" class="mt-4 max-w-2xl text-lg text-fg-2"></p></div>
-      <div class="flex flex-wrap gap-3"><a href="hackathon.html" class="btn">See the hackathon</a></div>
+      <div class="flex flex-col gap-4 md:items-end">
+        <div id="hk-h-count" hidden><p id="hk-h-count-l" class="eyebrow text-fg-2 md:text-right"></p><p id="hk-h-count-v" class="mt-2 whitespace-nowrap font-cond text-5xl leading-none font-extralight text-ink tabular-nums md:text-right md:text-6xl"></p></div>
+        <div class="flex flex-wrap gap-3"><a href="hackathon.html" class="btn">See the hackathon</a></div>
+      </div>
     </div>
     <ol id="hk-h-winners" hidden class="mt-10 grid border-t border-l border-foreground sm:grid-cols-2 lg:grid-cols-3"></ol>
   </div>
