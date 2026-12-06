@@ -1,6 +1,7 @@
 // Shared chrome: header (brand, nav, network, wallet) and footer.
 import { wallet, restoreWallet, live, detect, short } from "./chain.js";
 import { TEST, CHAIN } from "./config.js";
+import { hackOn } from "./hackathon.js";
 
 const MARK = `<svg viewBox="0 0 20 26" aria-hidden="true" class="h-6 w-5 text-ink" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 1.5a3 3 0 1 1 0 6"/><path d="M10 7.5V17a6 6 0 1 1-6-6"/><path d="M4 11l-2.5 3.5"/></svg>`;
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -13,7 +14,7 @@ const home = (h) => (document.body.classList.contains("home") ? h : `${HOME}${h}
 export async function chrome(page) {
   if (TEST) await import("./testwallet.js").then((m) => m.install());
 
-  const links = [["Explore", "#explore"], ["Rules", "#rules"], ["Simulator", "#simulator"]];
+  const links = [["Explore", "#explore"], ["Rules", "#rules"], ["Simulator", "#simulator"], ...(hackOn() ? [["Hackathon", "hackathon.html"]] : [])];
   const h = document.createElement("header");
   h.className = "sticky top-0 z-40 border-b border-foreground bg-background/90 backdrop-blur-md";
   h.innerHTML = `<div class="mx-auto flex h-14 max-w-[90rem] items-center gap-3 px-4 md:gap-8 md:px-7">
@@ -61,7 +62,7 @@ export async function chrome(page) {
   f.innerHTML = `<div class="mx-auto flex max-w-[90rem] flex-col gap-2 px-4 py-6 font-mono text-[0.72rem] text-fg-2 md:flex-row md:items-center md:justify-between md:px-7">
     <span>Latch · coins with their rules in the contract · ${esc(CHAIN.name)} ${CHAIN.id}</span>
     <span>No owner · no admin keys · rules fixed at launch</span>
-    <span class="flex gap-5"><a href="launch.html" class="underline underline-offset-4 hover:text-foreground">Launch</a><a href="scan" class="underline underline-offset-4 hover:text-foreground">LatchScan</a><a href="connect.html" class="underline underline-offset-4 hover:text-foreground">Connect</a><a href="${X_URL}" target="_blank" rel="noopener" class="underline underline-offset-4 hover:text-foreground">X @latchedpad</a></span>
+    <span class="flex gap-5"><a href="launch.html" class="underline underline-offset-4 hover:text-foreground">Launch</a><a href="scan" class="underline underline-offset-4 hover:text-foreground">LatchScan</a><a href="connect.html" class="underline underline-offset-4 hover:text-foreground">Connect</a>${hackOn() ? `<a href="hackathon.html" class="underline underline-offset-4 hover:text-foreground">Hackathon</a>` : ""}<a href="${X_URL}" target="_blank" rel="noopener" class="underline underline-offset-4 hover:text-foreground">X @latchedpad</a></span>
   </div>`;
   document.body.append(f);
 }

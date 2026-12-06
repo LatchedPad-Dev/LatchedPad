@@ -23,7 +23,7 @@ H=\$(sha256sum package-lock.json | cut -c1-64)
 if [ "\$(cat node_modules/.lockhash 2>/dev/null)" != "\$H" ]; then npm ci --silent --no-audit --no-fund && echo "\$H" > node_modules/.lockhash; fi
 cd app
 mkdir -p dist && NODE_PATH=../node_modules npx @tailwindcss/cli -i css/latch.tw.css -o dist/latch.css --minify
-npx esbuild js/pages/home-a.js js/pages/launch.js js/pages/coin.js js/pages/connect.js js/pages/scan.js js/pages/simulation.js \
+npx esbuild js/pages/home-a.js js/pages/launch.js js/pages/coin.js js/pages/connect.js js/pages/scan.js js/pages/simulation.js js/pages/hackathon.js \
   --bundle --splitting --format=esm --platform=browser --target=es2022 --minify --legal-comments=none \
   --outdir=dist --log-level=warning
 EOF
@@ -37,7 +37,7 @@ set -euo pipefail
 cd $BUILD/app
 STAGE=\$(mktemp -d /var/www/.hooked-stage-XXXX)
 cp a.html index.html
-cp -r index.html a.html b.html c.html launch.html coin.html connect.html scan.html simulation.html css dist meta "\$STAGE"/
+cp -r index.html a.html b.html c.html launch.html coin.html connect.html scan.html simulation.html hackathon.html css dist meta "\$STAGE"/
 mkdir -p "\$STAGE/js" && cp js/intro-gate.js "\$STAGE/js/"
 # the offline vault signer, served as one file; its hash must match the release manifest and app/js/config.js
 WANT=\$(node -e 'console.log(require("../pq/dist/manifest.json").signer.sha256)')

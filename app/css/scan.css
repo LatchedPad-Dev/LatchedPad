@@ -54,6 +54,8 @@
 .sc-src{font:11px/1.6 var(--f-mono);color:var(--fg3);margin:16px 0 0}
 .sc-src a{color:inherit}
 .sc-tag.latch{border-color:var(--ink);color:var(--ink)}
+.sc-tag.hack{border-color:var(--ink);background:var(--ink);color:var(--paper,#F3F1EA);text-decoration:none}
+.sc-tag.hack:hover{opacity:.85}
 .coin-av img{width:78px;height:78px;border-radius:50%;object-fit:cover}
 @media (max-width:640px){.sc-chains{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}.sc-chains a{padding:10px 11px;flex:none}}
 .sc-finds{list-style:none;margin:0;padding:0}

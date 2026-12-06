@@ -58,6 +58,18 @@
   <p data-slot="live-note" id="lv-note" class="border-t border-ink-foreground/25 px-5 py-3 font-mono text-[0.72rem] opacity-80 md:px-7">Reading Elysium…</p>
 </section>
 
+<!-- Hackathon: filled from js/hackathon.js, hidden while it is off -->
+<section id="hackathon" hidden class="border-b border-foreground">
+  <div class="wrap py-10 md:py-14">
+    <div class="eyebrow flex items-baseline justify-between gap-6 text-fg-2"><span class="text-ink">Hackathon</span><span id="hk-h-status" class="text-right"></span></div>
+    <div class="mt-6 grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+      <div><h2 class="font-serif text-[2.4rem] leading-[0.98] tracking-normal md:text-6xl">The LatchedPad <em class="text-ink">Hackathon.</em></h2><p id="hk-h-line" class="mt-4 max-w-2xl text-lg text-fg-2"></p></div>
+      <div class="flex flex-wrap gap-3"><a href="hackathon.html" class="btn">See the hackathon</a></div>
+    </div>
+    <ol id="hk-h-winners" hidden class="mt-10 grid border-t border-l border-foreground sm:grid-cols-2 lg:grid-cols-3"></ol>
+  </div>
+</section>
+
 <!-- Statement -->
 <section aria-label="The idea" class="wrap py-16 md:py-28">
   <div class="eyebrow flex items-baseline justify-between gap-6 text-fg-2"><span class="text-ink">The idea</span><span class="text-right">Write · check · pass or refuse</span></div>

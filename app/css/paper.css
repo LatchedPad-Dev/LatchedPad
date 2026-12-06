@@ -143,3 +143,6 @@ input[type=range]{accent-color:var(--ink)}
 .paywith button{border:1px solid var(--fg);background:transparent;padding:6px 12px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--fg2);cursor:pointer}
 .paywith button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .paywith[hidden]{display:none}
+/* hackathon page: a wider label column for category names */
+.rulelist.hk li{grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:18px}
+@media (max-width:640px){.rulelist.hk li{grid-template-columns:minmax(0,1fr)}.rulelist.hk li span:first-child{margin-bottom:-6px}}

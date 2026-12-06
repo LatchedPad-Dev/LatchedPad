@@ -1,0 +1,71 @@
+# The LatchedPad Hackathon
+
+Design a coin on LatchedPad, launch it on Elysium, and show what programmable rules can do. Or build a tool on the open-source repo.
+
+Dates, entries and winners are kept up to date on [latchedpad.com/hackathon.html](https://latchedpad.com/hackathon.html).
+
+## What winners get
+
+There are no cash or token prizes. Winners get:
+
+- **A promotional campaign.** A custom film and image card for the coin, made in the same style as the LatchedPad trailers. Two posts about it from [@latchedpad](https://x.com/latchedpad), and a slot on a Spaces or stream to walk through the launch.
+- **A listing on the homepage.** A week in the top spot on latchedpad.com when results are announced, then a place in the winners row that stays up.
+- **First launches on v5.** Winners launch first on LatchPadV5 once it is live, with vaults that count as holders. They use the same contracts and terms as everyone else, just earlier.
+- **A security review, if they want one.** The team reviews the winner's setup, and for the builder track their code too. The report is published only if the winner agrees.
+
+Every entrant gets:
+
+- **A config review before launch.** Send your rules, stages, fee split and drop, and get a written check back: rules that clash, a cap that would block your own pool, stages set too close together.
+- **A hackathon tag on LatchScan,** on the coin's page and in the lists. Winners get a winner tag.
+- **Help testing on a private fork.** Build and test free on a private fork of Elysium with the scripts in `evm/scripts`. We'll help you get one running.
+
+### The launch fee
+
+The launch fee is the same for everyone, entrants and winners included. It is fixed in the launcher's contract when it is deployed, and no one, the LatchedPad team included, can change or waive it.
+
+## Categories
+
+| Category | What the judges look for |
+|---|---|
+| Best rule design | Rules that fit the coin and protect its holders, set up so a buyer can follow them. |
+| Best stage plan | Market-cap stages that start tight and open up at sensible marks. |
+| Best fee split for a community | Payees, holder rewards, burns, referrals and loyalty fees that build a community. |
+| Best use of the Hub | Locks, the lock marketplace, the rising floor, loans or alliances, put to good use. |
+| Best holder drop | A drop to LATCH holders that brings the coin a real audience on day one. |
+| Builder track | A tool built on the repo: a bot that respects the rules, a dashboard, an integration or a new rule. |
+
+## How to enter
+
+1. Read these rules.
+2. Open an entry with the [hackathon entry form](https://github.com/LatchedPad-Dev/LatchedPad/issues/new?template=hackathon-entry.yml). Entries are public.
+3. Ask for a config review before you launch, if you want one.
+4. Launch on latchedpad.com between the opening and closing dates, and add the coin's address to your entry.
+
+Builder-track entries link a public repository instead of a coin.
+
+## How entries are judged
+
+A panel judges every entry on:
+
+- **Design.** How well the rules, stages, fees and Hub features fit the coin, and how clearly they are explained to buyers.
+- **Holder health.** Distinct holders still holding a minimum balance 7 days after launch, leaving out the creator's wallets and wallets funded from the same source. The snapshot is taken at a time that is not announced in advance.
+- **Use of LatchedPad.** How much of what LatchedPad offers the coin puts to work.
+- **For the builder track:** how useful the tool is, the quality of the code, and whether it is open source.
+
+Price and trading volume are not scored.
+
+## Rules
+
+- A coin must launch on LatchedPad on Elysium between the opening and closing dates.
+- A team can enter more than one category with the same coin, and wins at most one.
+- No wash trading, no holders made up from related wallets, and no impersonation of another project or person. Entries that do any of these are removed.
+- Describe your coin honestly. Don't promise returns or price targets.
+- The judges' decision is final. The results are published with a short reason for each winner.
+
+## About the security reviews
+
+A review checks the setup, and any code, as it stands on the day of the review. It is not a guarantee, and it is not an endorsement of the coin or its price. Reviews are published only with the team's consent, in the same format as LatchedPad's own internal reviews: findings, severity, and what was fixed.
+
+## About the homepage listings
+
+Winners stay listed unless the coin is abandoned or the team acts in bad faith (for example, misleading holders). In that case the listing comes off and the reason is posted.

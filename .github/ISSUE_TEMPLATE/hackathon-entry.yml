@@ -1,0 +1,69 @@
+name: Hackathon entry
+description: Enter the LatchedPad Hackathon. Entries are public.
+title: "[Hackathon] "
+labels: ["hackathon"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read the rules in [HACKATHON.md](https://github.com/LatchedPad-Dev/LatchedPad/blob/main/HACKATHON.md) before you enter. Everything you write here is public. Don't post private keys, seed phrases or anything you want kept private.
+  - type: input
+    id: team
+    attributes:
+      label: Team or creator name
+      description: How you want to be credited.
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: Contact
+      description: An X handle or another public way to reach you.
+    validations:
+      required: true
+  - type: dropdown
+    id: categories
+    attributes:
+      label: Categories
+      description: Pick every category you're entering. A team wins at most one.
+      multiple: true
+      options:
+        - Best rule design
+        - Best stage plan
+        - Best fee split for a community
+        - Best use of the Hub
+        - Best holder drop
+        - Builder track
+    validations:
+      required: true
+  - type: textarea
+    id: plan
+    attributes:
+      label: Your coin's setup, or your tool
+      description: For a coin, the rules, stages, fee split, drop and Hub features you plan, and why. For the builder track, what the tool does.
+    validations:
+      required: true
+  - type: input
+    id: token
+    attributes:
+      label: Coin address
+      description: Add it once the coin is live on Elysium. Leave blank for now if you haven't launched yet.
+  - type: input
+    id: repo
+    attributes:
+      label: Repository
+      description: Builder track only. A link to the public repository.
+  - type: checkboxes
+    id: reviews
+    attributes:
+      label: Reviews
+      options:
+        - label: I'd like a config review before I launch.
+        - label: If I win, I'd like a security review of my setup or code.
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Rules
+      options:
+        - label: I've read the rules, and my entry follows them.
+          required: true

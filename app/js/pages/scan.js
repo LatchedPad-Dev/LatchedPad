@@ -9,6 +9,7 @@ import { chrome, esc, toast } from "../ui.js";
 import { wallet, fmtNum, short, ago } from "../chain.js";
 import { explorer, SCAN_API } from "../config.js";
 import { sigil } from "../art.js";
+import { hackTag } from "../hackathon.js";
 import { getAddress, toHex } from "viem";
 
 await chrome("scan");
@@ -29,6 +30,8 @@ const pct = (v) => `${v > 0 ? "+" : ""}${(v || 0).toFixed(2)}%`;
 const KIND = { v1: "Rules", snowball: "Snowball", pair: "Pairing", v3: "Latch v3", v4: "Latch v4" };
 const WHERE = { curve: "Latch curve", pool: "Uniswap" };
 const coinLink = (a) => `scan?c=${a}`;
+// a hackathon entry or winner, from js/hackathon.js
+const hkTag = (a) => { const t = hackTag(a); return t ? ` <a class="sc-tag hack" href="hackathon.html">${t === "winner" ? "Hackathon winner" : "Hackathon"}</a>` : ""; };
 const walletLink = (a) => `scan?w=${a}`;
 const IMG = /^https:\/\/latchedpad\.com\/meta\/[\w.-]+\.(png|jpg|webp)$/;
 const sameOrigin = (u) => u.replace("https://latchedpad.com", "");
@@ -102,7 +105,7 @@ async function listView() {
       <td class="r">${usd(c.vol24Usd)}<br><small style="color:var(--fg3)">${c.trades24} trade${c.trades24 === 1 ? "" : "s"}</small></td>
       <td class="r">${fmtNum(c.holders, 0)}</td>
       <td class="r">${age(c.created)}</td>
-      <td><span class="sc-tag">${esc(KIND[c.kind] || c.kind)}</span></td></tr>`;
+      <td><span class="sc-tag">${esc(KIND[c.kind] || c.kind)}</span>${hkTag(c.address)}</td></tr>`;
   const marketRow = (c, i) => {
     const lt = c.chain === "elysium" && latchSet.get(c.base?.toLowerCase());
     const href = lt ? coinLink(lt) : poolLink(c.chain, c.id);
@@ -115,7 +118,7 @@ async function listView() {
       <td class="r">${usd(c.vol24Usd)}<br><small style="color:var(--fg3)">${fmtNum(c.trades24 || 0, 0)} trade${c.trades24 === 1 ? "" : "s"}</small></td>
       <td class="r">${usd(c.liquidityUsd)}</td>
       <td class="r">${age(c.created)}</td>
-      <td>${lt ? `<span class="sc-tag latch">Latch</span> ` : ""}<span class="sc-tag">${esc(dexLabel(c.dex))}</span></td></tr>`;
+      <td>${lt ? `<span class="sc-tag latch">Latch</span> ` : ""}<span class="sc-tag">${esc(dexLabel(c.dex))}</span>${lt ? hkTag(lt) : ""}</td></tr>`;
   };
   const paint = () => {
     const f = $("find").value.trim().toLowerCase();
@@ -218,6 +221,7 @@ async function coinView(addr) {
   document.title = `$${c.symbol} · LatchScan`;
   $("c-title").textContent = `${c.name} · $${c.symbol}`;
   $("c-kind").textContent = `${KIND[c.kind] || c.kind} coin`;
+  $("c-kind").insertAdjacentHTML("afterend", hkTag(c.address));
   $("c-addr").innerHTML = `<a href="${explorer("address", c.address)}" target="_blank" rel="noopener">${c.address}</a>`;
   $("c-trade").href = `coin.html?c=${c.address}`;
   $("c-unit").textContent = c.quoteSymbol;
