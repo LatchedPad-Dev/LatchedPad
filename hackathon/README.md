@@ -15,8 +15,8 @@ The top of the file:
 
 | Field | What it holds |
 |---|---|
-| `status` | `soon`, `open` (taking entries), `judging`, `done` (winners announced), or `off` (hidden everywhere) |
-| `opens`, `closes`, `results` | Dates as `YYYY-MM-DD`, blank until they are set |
+| `status` | `soon`, `open` (taking entries), `judging`, `done` (winners announced), or `off` (hidden everywhere). The site moves from `soon` to `open` at the opening time and from `open` to `judging` at the closing time by itself. |
+| `opens`, `closes`, `results` | Dates as `YYYY-MM-DD`, or a full time in UTC such as `2026-12-07T00:00:00Z`. A plain closing date runs to the end of that day, UTC. Blank until set. |
 | `entries` | Every accepted entry |
 | `winners` | The winners, once they are announced |
 

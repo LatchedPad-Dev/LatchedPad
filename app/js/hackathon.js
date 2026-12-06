@@ -5,9 +5,21 @@
 import data from "../../hackathon/hackathon.json";
 
 const REPO = "https://github.com/LatchedPad-Dev/LatchedPad";
+// A date is "YYYY-MM-DD" or a full time ("2026-12-07T00:00:00Z"). A plain closing date runs to the end of that day, UTC.
+const at = (d, end = false) => { if (!d) return null; const t = new Date(/T/.test(d) ? d : `${d}T${end ? "23:59:59" : "00:00:00"}Z`); return isNaN(t) ? null : t; };
+// The site moves itself from "soon" to "open" at the opening time, and from "open" to "judging" at the
+// closing time, so neither needs a deploy at that moment. "done" and "off" are only ever set by hand.
+function statusNow(d) {
+  let s = d.status || "soon";
+  const now = Date.now(), o = at(d.opens), c = at(d.closes, true);
+  if (s === "soon" && o && now >= o) s = "open";
+  if (s === "open" && c && now >= c) s = "judging";
+  return s;
+}
 export const HACKATHON = {
-  status: "soon", opens: "", closes: "", results: "",
+  opens: "", closes: "", results: "",
   ...data,
+  status: statusNow(data),
   entries: Array.isArray(data.entries) ? data.entries : [],
   winners: Array.isArray(data.winners) ? data.winners : [],
   enter: `${REPO}/blob/main/HACKATHON.md#how-to-enter`,
@@ -42,4 +54,10 @@ export function hackTag(token) {
 }
 export const hackOn = () => HACKATHON.status !== "off";
 export const catName = (k) => (CATEGORIES.find((c) => c[0] === k) || [k, k])[1];
-export const fmtDate = (d) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "");
+/** "7 December 2026", or "7 December 2026, 00:00 UTC" when the date carries a time. */
+export const fmtDate = (d) => {
+  const t = at(d);
+  if (!t) return "";
+  const day = t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return /T/.test(d) ? `${day}, ${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" })} UTC` : day;
+};
