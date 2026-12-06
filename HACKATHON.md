@@ -37,11 +37,15 @@ The launch fee is the same for everyone, entrants and winners included. It is fi
 ## How to enter
 
 1. Read these rules.
-2. Open an entry with the [hackathon entry form](https://github.com/LatchedPad-Dev/LatchedPad/issues/new?template=hackathon-entry.yml). Entries are public.
+2. Enter in one of two ways:
+   - **Message us.** DM [@latchedpad](https://x.com/latchedpad) with your team name, your categories, and your coin's setup or your tool. We add you to the entry list.
+   - **Fork the repo.** Fork this repository, add your entry to [`hackathon/hackathon.json`](hackathon/hackathon.json), and open a pull request. The fields are explained in [`hackathon/README.md`](hackathon/README.md).
 3. Ask for a config review before you launch, if you want one.
-4. Launch on latchedpad.com between the opening and closing dates, and add the coin's address to your entry.
+4. Launch on latchedpad.com between the opening and closing dates. Send us the coin's address, or add it to your entry in a pull request.
 
-Builder-track entries link a public repository instead of a coin.
+The entry list in [`hackathon/hackathon.json`](hackathon/hackathon.json) is public, and an entry counts once it is there on the main branch. The hackathon page and the LatchScan tags are built from it.
+
+For the builder track, build your tool in a fork of this repository, or in a public repository of your own, and link it in your entry. Coin entries can link a fork too, if you changed or added something to build your launch.
 
 ## How entries are judged
 

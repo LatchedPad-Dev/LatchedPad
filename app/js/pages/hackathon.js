@@ -7,7 +7,17 @@ await chrome("hackathon");
 const $ = (id) => document.getElementById(id);
 const scan = (a) => `scan?c=${encodeURIComponent(a)}`;
 const isAddr = (a) => /^0x[0-9a-fA-F]{40}$/.test(a || "");
-const coin = (x) => `${esc(x.name || "Unnamed coin")}${x.symbol ? ` · $${esc(x.symbol)}` : ""}`;
+// entries can arrive by pull request, so every link is checked before it is drawn
+const https = (u) => { try { const x = new URL(u); return x.protocol === "https:" ? x.href : ""; } catch { return ""; } };
+const forkName = (u) => { const h = https(u); return h ? h.replace(/^https:\/\/(www\.)?github\.com\//, "").replace(/\/$/, "") : ""; };
+const coin = (x) => x.name ? `${esc(x.name)}${x.symbol ? ` · $${esc(x.symbol)}` : ""}` : esc(forkName(x.fork) || "Unnamed entry");
+const extras = (x) => {
+  const out = [];
+  const f = https(x.fork); if (f) out.push(`<a href="${esc(f)}" target="_blank" rel="noopener nofollow">Fork ↗</a>`);
+  const h = String(x.x || "").replace(/^@/, ""); if (/^[A-Za-z0-9_]{1,15}$/.test(h)) out.push(`<a href="https://x.com/${h}" target="_blank" rel="noopener nofollow">@${h}</a>`);
+  const r = https(x.review); if (r) out.push(`<a href="${esc(r)}" target="_blank" rel="noopener nofollow">Security review ↗</a>`);
+  return out.length ? `<br><small>${out.join(" · ")}</small>` : "";
+};
 
 $("hk-status").textContent = `Hackathon · ${STATUS[H.status] || "Elysium"}`;
 $("hk-dates").innerHTML = [["Opens", H.opens], ["Closes", H.closes], ["Results", H.results]]
@@ -21,17 +31,17 @@ else {
   enter.textContent = H.status === "soon" ? "Entries open soon" : "Entries closed";
 }
 $("hk-rules").href = H.rules;
+$("hk-list").href = H.list;
 
 $("hk-cats").innerHTML = CATEGORIES.map(([, name, what]) => `<li><span>${esc(name)}</span><span>${esc(what)}</span></li>`).join("");
 
 if (H.winners.length) {
   $("hk-winners-w").hidden = false;
   $("hk-winners").innerHTML = H.winners.map((w) => `<li><span>${esc(catName(w.category))}</span><span>
-    ${isAddr(w.token) ? `<a href="${scan(w.token)}">${coin(w)}</a>` : coin(w)}${w.team ? ` by ${esc(w.team)}` : ""}${w.note ? `<br><small>${esc(w.note)}</small>` : ""}
-    ${w.review ? `<br><a href="${esc(w.review)}" target="_blank" rel="noopener">Security review ↗</a>` : ""}</span></li>`).join("");
+    ${isAddr(w.token) ? `<a href="${scan(w.token)}">${coin(w)}</a>` : coin(w)}${w.team ? ` by ${esc(w.team)}` : ""}${w.note ? `<br><small>${esc(w.note)}</small>` : ""}${extras(w)}</span></li>`).join("");
 }
 if (H.entries.length) {
   $("hk-entries-w").hidden = false;
   $("hk-entries").innerHTML = H.entries.map((e) => `<li><span>${esc(catName(e.category))}</span><span>
-    ${isAddr(e.token) ? `<a href="${scan(e.token)}">${coin(e)}</a> <small>${short(e.token)}</small>` : coin(e)}${e.team ? ` by ${esc(e.team)}` : ""}</span></li>`).join("");
+    ${isAddr(e.token) ? `<a href="${scan(e.token)}">${coin(e)}</a> <small>${short(e.token)}</small>` : coin(e)}${e.team ? ` by ${esc(e.team)}` : ""}${extras(e)}</span></li>`).join("");
 }

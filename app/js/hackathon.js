@@ -1,22 +1,18 @@
-// The LatchedPad hackathon. This one file drives hackathon.html, the homepage section and the
-// LatchScan tags. To update it: set the status and dates, add entries and winners, then deploy and
-// sign the release as usual. The rules in full are in HACKATHON.md at the root of the repo.
+// The LatchedPad hackathon. The status, dates, entries and winners live in hackathon/hackathon.json at
+// the root of the repo (its fields are described in hackathon/README.md); this module bundles that file
+// into the hackathon page, the homepage section and the LatchScan tags. After editing the JSON, deploy
+// and sign the release as usual. The rules in full are in HACKATHON.md.
+import data from "../../hackathon/hackathon.json";
 
+const REPO = "https://github.com/LatchedPad-Dev/LatchedPad";
 export const HACKATHON = {
-  // "off" hides it everywhere · "soon" · "open" (taking entries) · "judging" · "done" (winners out)
-  status: "soon",
-  // dates as YYYY-MM-DD, blank until they are set
-  opens: "",
-  closes: "",
-  results: "",
-  // where entries go: a public issue form on the repo
-  enter: "https://github.com/LatchedPad-Dev/LatchedPad/issues/new?template=hackathon-entry.yml",
-  rules: "https://github.com/LatchedPad-Dev/LatchedPad/blob/main/HACKATHON.md",
-  // every accepted entry: { token: "0x…", name: "", symbol: "", team: "", category: "" }
-  entries: [],
-  // winners: { token: "0x…", name: "", symbol: "", team: "", category: "", note: "", review: "" }
-  // `review` is a link to the team's published security review, blank if they kept it private
-  winners: [],
+  status: "soon", opens: "", closes: "", results: "",
+  ...data,
+  entries: Array.isArray(data.entries) ? data.entries : [],
+  winners: Array.isArray(data.winners) ? data.winners : [],
+  enter: `${REPO}/blob/main/HACKATHON.md#how-to-enter`,
+  rules: `${REPO}/blob/main/HACKATHON.md`,
+  list: `${REPO}/blob/main/hackathon/hackathon.json`,
 };
 
 export const CATEGORIES = [

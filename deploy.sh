@@ -14,7 +14,7 @@ ssh -o ConnectTimeout=8 -o BatchMode=yes "$HOST" true 2>/dev/null || SSH="ssh -J
 BUILD=/srv/latch-app-build
 LIVE=/var/www/hooked
 
-tar --exclude=app/dist -czf - app build pq/dist/latch-vault-signer.html pq/dist/manifest.json | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
+tar --exclude=app/dist -czf - app build hackathon pq/dist/latch-vault-signer.html pq/dist/manifest.json | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
 $SSH "$HOST" bash -s <<EOF
 set -euo pipefail
 cd $BUILD
