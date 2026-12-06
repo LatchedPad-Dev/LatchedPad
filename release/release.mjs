@@ -4,6 +4,8 @@
 //   node release/release.mjs hash <site-dir> > m.json      unsigned manifest of a built or live site directory
 //   node release/release.mjs sign <keydir> < m.json > s.json
 //   node release/release.mjs verify <signed.json> <site-dir-or-https-url> [pubkeys.json]
+//   node release/release.mjs sign-doc <keydir> <domain> < body.json > signed.json    (domains in DOC_DOMAINS only)
+//   node release/release.mjs verify-doc <signed.json> [pubkeys.json]
 // Keys come from fresh random seeds (crypto.getRandomValues), never derived from another signature.
 import fs from "node:fs";
 import path from "node:path";
@@ -18,7 +20,9 @@ const b64 = (b) => Buffer.from(b).toString("base64"), unb64 = (s) => new Uint8Ar
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 // canonical JSON: sorted keys, no spaces (strings, integers, objects, arrays only)
 const canon = (v) => Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(",")}}` : JSON.stringify(v);
-const message = (body) => enc.encode(`${DOMAIN}\n${canon(body)}`);
+const message = (body, domain = DOMAIN) => enc.encode(`${domain}\n${canon(body)}`);
+// other signed documents use the same keys under their own domain, never the release domain
+const DOC_DOMAINS = ["latchedpad/preflight/v1"];
 const PUBKEYS = new URL("./pubkeys.json", import.meta.url);
 
 function walk(dir, base = dir, out = {}) {
@@ -67,4 +71,20 @@ if (cmd === "keygen") {
   const ok = ed && pq && !bad;
   console.log(ok ? "PASS" : "FAIL");
   process.exit(ok ? 0 : 1);
-} else { console.error("usage: keygen <dir> | hash <site-dir> | sign <keydir> | verify <signed.json> <site-dir-or-url> [pubkeys.json]"); process.exit(2); }
+} else if (cmd === "sign-doc") {
+  if (!DOC_DOMAINS.includes(b)) throw new Error(`sign-doc signs only under ${DOC_DOMAINS.join(", ")}`);
+  const body = JSON.parse(fs.readFileSync(0, "utf8"));
+  if (body.signatures) throw new Error("the body already carries signatures");
+  const edSeed = unhex(fs.readFileSync(path.join(a, "ed25519.seed"), "utf8").trim()), pq = ml_dsa65.keygen(unhex(fs.readFileSync(path.join(a, "mldsa65.seed"), "utf8").trim()));
+  const m = message(body, b);
+  console.log(JSON.stringify({ ...body, signatures: { domain: b, ed25519: b64(ed25519.sign(m, edSeed)), mldsa65: b64(ml_dsa65.sign(m, pq.secretKey)) } }, null, 1));
+} else if (cmd === "verify-doc") {
+  const { signatures, ...body } = JSON.parse(fs.readFileSync(a, "utf8"));
+  const keys = JSON.parse(fs.readFileSync(b || PUBKEYS, "utf8"));
+  if (!DOC_DOMAINS.includes(signatures?.domain)) { console.log("FAIL: unknown domain"); process.exit(1); }
+  const m = message(body, signatures.domain);
+  const ed = (() => { try { return ed25519.verify(unb64(signatures.ed25519), m, unhex(keys.ed25519)); } catch { return false; } })();
+  const pq = (() => { try { return ml_dsa65.verify(unb64(signatures.mldsa65), m, unb64(keys.mldsa65)); } catch { return false; } })();
+  console.log(`domain ${signatures.domain}\nEd25519 signature: ${ed ? "valid" : "INVALID"}\nML-DSA-65 signature: ${pq ? "valid" : "INVALID"}\n${ed && pq ? "PASS" : "FAIL"}`);
+  process.exit(ed && pq ? 0 : 1);
+} else { console.error("usage: keygen <dir> | hash <site-dir> | sign <keydir> | verify <signed.json> <site-dir-or-url> [pubkeys.json] | sign-doc <keydir> <domain> | verify-doc <signed.json> [pubkeys.json]"); process.exit(2); }

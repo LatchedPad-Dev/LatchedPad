@@ -24,7 +24,7 @@ There are 15 winners and no cash or token prizes. 1st place is scored on market 
 
 Every entrant gets:
 
-- **A config review before launch.** Send your rules, stages, fee split and drop, and get a written check back: rules that clash, a cap that would block your own pool, stages set too close together.
+- **A config review before launch.** The launch page runs [preflight](https://latchedpad.com/preflight.html) on your setup before you sign: rules that clash, settings that would revert, stages set too close together. Download the report and send it to us, and we check it and return it signed with Ed25519 and ML-DSA-65.
 - **A hackathon tag on LatchScan,** on the coin's page and in the lists.
 - **Help testing on a private fork.** Build and test free on a private fork of Elysium with the scripts in `evm/scripts`. We'll help you get one running.
 
@@ -49,7 +49,7 @@ The launch fee is the same for everyone, entrants and winners included. It is fi
 2. Enter in one of two ways:
    - **Message us.** DM [@latchedpad](https://x.com/latchedpad) with your team name, your categories, and your coin's setup or your tool. We add you to the entry list.
    - **Fork the repo.** Fork this repository, add your entry to [`hackathon/hackathon.json`](hackathon/hackathon.json), and open a pull request. The fields are explained in [`hackathon/README.md`](hackathon/README.md).
-3. Ask for a config review before you launch, if you want one.
+3. Before you launch, download the preflight report from the launch page and send it to us (or add it to your pull request) for a signed config review, if you want one.
 4. Launch on latchedpad.com between the opening and closing dates. Send us the coin's address, or add it to your entry in a pull request.
 
 The entry list in [`hackathon/hackathon.json`](hackathon/hackathon.json) is public, and an entry counts once it is there on the main branch. The hackathon page and the LatchScan tags are built from it.

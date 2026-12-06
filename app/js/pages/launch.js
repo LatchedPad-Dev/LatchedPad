@@ -4,6 +4,7 @@ import { explorer, SCAN_API, HUB_ADDR } from "../config.js";
 import { checkDrop } from "../dropcheck.js";
 import * as PQ from "../pqvault.js";
 import { SIGNER } from "../config.js";
+import { checks as pfChecks, report as pfReport, simSummary } from "../preflight.js";
 import { encodeAbiParameters, keccak256, bytesToHex } from "viem";
 const enc = (types, vals) => encodeAbiParameters(types.map((type) => ({ type })), vals);
 
@@ -347,7 +348,7 @@ function paint() {
     document.getElementById("sh-me").textContent = `${cr}%`;
     document.getElementById("sh-bb").textContent = `${Math.max(0, 100 - cr - rw - bn)}%`;
     document.getElementById("sh-curve").textContent = $("pair").value === "hype" ? `${$("virtual").value} HYPE` : `${(Number($("pdepth").value) / 100).toFixed(1)}% of ${sym} supply`;
-    if (info?.v4) paintV4(d);
+    if (info?.v4) { paintV4(d); paintPreflight(d); }
     return syncUrl(d);
   }
   const me = Number($("share").value);
@@ -359,6 +360,63 @@ function syncUrl(d) {
   const keys = RULES.filter((r) => d.claims.flags & r.flag).map((r) => r.key);
   { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
 }
+// ── preflight: the setup as plain numbers, checked by js/preflight.js (the same checks the signed reports use) ──
+const coins = (b) => String(Number((BigInt(b || 0n) * 1000000n) / E) / 1e6);
+const PF_PARAMS = {
+  0: () => ({ win: Math.round($("fomoWin").value * 60), pause: Math.round($("fomoPause").value * 60), minPpm: Math.round(Number($("fomoMin").value || 0) * 10000) }),
+  1: () => ({ secs: Math.max(30, Math.round($("coolMins").value * 60)) }),
+  2: () => ({ bps: Math.round($("dailyPct").value * 100) }),
+  3: () => ({ secs: Math.round($("bundleSecs").value) }),
+  4: () => ({ token: $("gateAddr").value.trim(), min: coins(num($("gateMin").value) || 0n) }),
+  5: () => ({ n: addrList($("blockList").value).length }),
+  6: () => ({ n: addrList($("allowList").value).length }),
+  9: () => ({ min: coins(num($("dustMin").value) || 0n) }),
+  10: () => ({ open: Math.round($("redOpen").value * 60), closed: Math.round($("redClosed").value * 60) }),
+};
+function pfConfig(d) {
+  const c = d.claims, sp = (k) => String(Number($(k).value) || 0);
+  return {
+    v: 1, pad: info?.v5 ? "v5" : "v4", pair: $("pair").value, at: Math.floor(Date.now() / 1000),
+    name: d.name, symbol: d.symbol, supply: coins(d.supply), virtual: coins(d.virtualQuote || 0n),
+    claims: { flags: c.flags, maxTxPct: c.flags & FLAGS.MAX_TX ? sp("maxPct") : "0", capStartPct: c.flags & FLAGS.WALLET_CAP ? sp("capStart") : "0", capEndPct: c.flags & FLAGS.WALLET_CAP ? (c.rampSecs ? sp("capEnd") : sp("capStart")) : "0", rampSecs: c.rampSecs, openTs: Number(c.openTs), unlockTs: Number(c.unlockTs), hoursStart: c.hoursStart, hoursEnd: c.hoursEnd, weekdayMask: c.weekdayMask, lot: coins(c.lot) },
+    sniperBps: d.sniperBps || 0, sniperSecs: d.sniperSecs || 0,
+    rules: (d.rules || []).map((r) => ({ id: r.id, p: PF_PARAMS[r.id] ? PF_PARAMS[r.id]() : {}, fromStage: r.fromStage || 0, untilStage: r.untilStage || 0 })),
+    stages: (d.stages || []).map((s) => ({ mcap: coins(s.mcap), feeBps: s.feeBps, creatorBps: s.creatorBps, rewardsBps: s.rewardsBps, burnBps: s.burnBps })),
+    payees: (d.payees || []).map((p) => ({ to: p.to === "me" ? "creator" : String(p.to || ""), bps: p.bps })),
+    extra: d.extra || { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropBps: d.dropBps || 0, pqCommit: !!d.pqCommit,
+  };
+}
+const PF_MARK = { fail: ["✕", "text-red-700"], warn: ["!", "text-amber-700"], info: ["i", "text-fg-2"], pass: ["✓", "text-ink"] };
+function paintPreflight(d) {
+  const box = document.getElementById("pf");
+  box.hidden = !info?.v4;
+  if (box.hidden) return [];
+  const list = pfChecks(pfConfig(d));
+  const nf = list.filter((x) => x.status === "fail").length, nw = list.filter((x) => x.status === "warn").length;
+  document.getElementById("pf-sum").textContent = nf ? `${nf} would stop the launch` : nw ? `${nw} to look at` : "no conflicts found";
+  document.getElementById("pf-list").innerHTML = list.map((x) => `<li class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2 py-1.5"><b class="${PF_MARK[x.status][1]}" aria-label="${x.status}">${PF_MARK[x.status][0]}</b><span><span class="text-foreground">${esc(x.title)}</span><br><span class="text-fg-2">${esc(x.detail)}</span></span></li>`).join("");
+  return list;
+}
+document.getElementById("pf-run").addEventListener("click", () => {
+  const out = document.getElementById("pf-sim"), d = read();
+  if (d.errs.length) { out.textContent = "Fix the setup first: " + d.errs[0]; return; }
+  out.textContent = "Running…";
+  setTimeout(() => {
+    const s = simSummary(pfConfig(d));
+    if (!s) { out.textContent = "The crowd model trades in HYPE, so it runs on HYPE pairs only."; return; }
+    const rows = [["Snipers' share of supply at 10 min", "sniperAt10", "%"], ["Holders after 24 h", "holders", ""], ["Top 10 wallets' share", "top10", "%"], ["Stage reached", "stage", ""], ["Snipers' result, HYPE", "sniperPnl", ""], ["Holders' result, HYPE", "holderPnl", ""]];
+    out.innerHTML = `<table class="w-full"><tr class="text-fg-2"><th class="text-left font-normal"></th><th class="text-right font-normal">your rules</th><th class="text-right font-normal">no rules</th></tr>${rows.map(([t, k, u]) => `<tr><td class="py-0.5">${t}</td><td class="text-right text-ink">${s.withRules[k]}${u}</td><td class="text-right">${s.noRules[k]}${u}</td></tr>`).join("")}</table><p class="mt-1 text-[0.7rem] text-fg-2">${esc(s.note)} Same crowd in both columns (${esc(s.model)}).</p>`;
+  }, 30);
+});
+document.getElementById("pf-dl").addEventListener("click", async () => {
+  const d = read();
+  const r = await pfReport(pfConfig(d));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(r, null, 1)], { type: "application/json" }));
+  a.download = `preflight-${(d.symbol || "coin").replace(/[^A-Za-z0-9]/g, "")}-${r.configHash.slice(0, 12)}.json`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
 { const q = new URLSearchParams(location.search); for (const k of ["name", "symbol", "uri"]) if (q.get(k)) $(k).value = q.get(k).slice(0, k === "uri" ? 200 : 32); if (q.get("uri")) form.querySelector("details")?.setAttribute("open", ""); }
 form.addEventListener("input", paint); form.addEventListener("change", paint);
 paint();
@@ -403,6 +461,7 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const d = read();
   if (d.errs.length) return say(d.errs.map((t) => ["err", esc(t)]));
+  if (info?.v4) { const bad = pfChecks(pfConfig(d)).filter((x) => x.status === "fail"); if (bad.length) return say(bad.map((x) => ["err", esc(`${x.title}: ${x.detail}`)])); }
   go.disabled = true;
   say([["now", "Confirm in your wallet"]]);
   try {

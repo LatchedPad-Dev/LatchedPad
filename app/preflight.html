@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preflight · Latch</title>
+<meta name="description" content="Launch preflight: a check of a coin's setup against listed conflicts before launch, with signed reports anyone can verify.">
+<meta property="og:title" content="LatchedPad launch preflight">
+<meta property="og:description" content="Check a coin's setup before launch, and verify signed preflight reports in your browser.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<script type="module" src="dist/preflight.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k">Launch · Preflight</p>
+    <h1 style="margin:0">Launch <em>preflight.</em></h1>
+    <p style="margin-top:12px;max-width:44em">Before you sign a launch, the launch page checks your coin's setup for the conflicts listed below and can run the simulation's crowd model on it. Download the report and send it to us, and we return it signed with Ed25519 and ML-DSA-65 (FIPS 204). Anyone can check a signed report on this page, in their own browser. Preflight is a check against listed conflicts. It is not an audit.</p>
+    <p style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px"><a class="btn" href="launch.html">Open the launch page</a><label class="btn ghost" style="cursor:pointer">Check a report file<input type="file" id="pf-file" accept="application/json,.json" hidden></label></p>
+  </div>
+
+  <div class="wrap" id="pf-res-w" hidden>
+    <section class="panel"><h2 id="pf-res-h">Report</h2><p class="sub" id="pf-res-sub"></p>
+      <ul id="pf-verdict" class="rulelist hk"></ul>
+      <h2 style="margin-top:28px;font-size:1.6rem">Checks</h2>
+      <ul id="pf-checks" class="rulelist hk"></ul>
+      <div id="pf-sim-w" hidden><h2 style="margin-top:28px;font-size:1.6rem">Crowd model</h2><div id="pf-sim"></div></div>
+      <details style="margin-top:20px"><summary class="sub" style="cursor:pointer">The setup, as signed</summary><pre id="pf-cfg" style="white-space:pre-wrap;word-break:break-all;font-size:.75rem;margin-top:10px"></pre></details>
+    </section>
+  </div>
+
+  <div class="wrap grid2">
+    <div>
+      <section class="panel"><h2>What preflight checks</h2><p class="sub">A ✕ would make the launch revert or the coin unable to trade. A ! launches, but one setting works against another. An i is worth knowing.</p>
+        <ul class="rulelist hk">
+          <li><span>Reverts</span><span>Settings the contracts refuse: a daily sell cap with whole lots, an empty or overlong blocklist or allowlist, a holder gate of zero, a no-dust minimum above 0.1% of supply, rule timings out of range, more than six library rules, a sniper fee not above the trading fee.</span></li>
+          <li><span>Sniper fee</span><span>The sniper fee falls from the moment of launch. If the coin opens later, part or all of it runs out before anyone can trade.</span></li>
+          <li><span>Holder rewards</span><span>Rewards go to wallets holding at least 1% of the circulating supply for a whole half hour. A wallet cap below 1% can leave nobody qualifying.</span></li>
+          <li><span>Stages</span><span>A stage mark at or below the market cap the coin opens at, or less than 25% above the stage before it.</span></li>
+          <li><span>Fee seats</span><span>The same wallet named twice, and referrals with no creator share to pay them from.</span></li>
+          <li><span>Rule pairs</span><span>Two buy pauses together, venue lock with Latch-only, a cooldown under a lock-up, a loyalty fee shorter than the lock-up, trading hours that also pause burns and buybacks, rules that refuse vaults before v5.</span></li>
+        </ul>
+      </section>
+    </div>
+    <div>
+      <section class="panel"><h2>Signed reports</h2><p class="sub">Reports we have checked and signed. Each one opens here and is verified in your browser.</p><ul id="pf-list" class="rulelist hk"><li><span>None yet</span><span>Signed reports appear here as creators send them in.</span></li></ul></section>
+      <section class="panel"><h2>How the signature works</h2>
+        <ul class="rulelist hk">
+          <li><span>Recomputed</span><span>Before signing, we run the same checks on the setup in the report, so a signed report always says what the checks say.</span></li>
+          <li><span>Two signatures</span><span>Ed25519 and ML-DSA-65 over one message, under the domain <code>latchedpad/preflight/v1</code>, with the keys that sign this site's releases. Either one failing fails the check.</span></li>
+          <li><span>Checked here</span><span>This page checks both signatures, recomputes the config hash and the checks, and shows any difference.</span></li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
