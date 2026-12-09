@@ -1,5 +1,5 @@
 import { chrome, esc, toast } from "../ui.js";
-import { coinModules, priceHistory, feeNow, live, poolOf, rewardsInfo, payout, register, pairBalance, loadCoin, recentTrades, planBuy, quoteSell, buy, sell, wouldRefuseModule, fomoStatus, zapReady, zapQuote, zapBuy, balanceOf, wouldRefuse, creatorFeesOwed, claimFees, buybackQuote, runBuyback, wallet, explain, fmtNum, short, ago, ruleLines, ruleWords, padAddress, pub, parseEther, formatEther, RULES, bridgeAvailable, hyperBalance, bridgeToElysium, rememberReferrer, advanceStage, stageMcap, dropOpened, dropStatus, claimDrop, loyaltyFeeOf } from "../chain.js";
+import { coinModules, priceHistory, feeNow, live, poolOf, rewardsInfo, payout, register, pairBalance, loadCoin, recentTrades, planBuy, quoteSell, buy, sell, wouldRefuseModule, fomoStatus, zapReady, zapQuote, zapBuy, balanceOf, wouldRefuse, creatorFeesOwed, claimFees, buybackQuote, runBuyback, wallet, explain, fmtNum, short, ago, ruleLines, ruleWords, padAddress, pub, parseEther, formatEther, RULES, bridgeAvailable, hyperBalance, bridgeToElysium, rememberReferrer, advanceStage, stageMcap, dropOpened, dropStatus, claimDrop, loyaltyFeeOf, oldCoinInfo, migrationQuote, migrateIn, releaseMigrated, formatUnits, zap6Ready, zap6Out, zap6Cost, zap6Buy, zap6Sell, zap6SellOut, migrateInto, migrateIntoNewVault, claimDropTo, canHold, policyV2, vaultV2For, vaultV2Key, policyWords, getAddress } from "../chain.js";
 import { explorer, SCAN_API } from "../config.js";
 import { tree } from "../merkle.js";
 import { installDefs, sigil } from "../art.js";
@@ -15,8 +15,12 @@ if (!live()) { $("title").textContent = "Coins trade here once Latch is live."; 
 if (!id) { $("title").textContent = "No coin chosen."; await halt(); }
 
 let coin;
+let z6 = false; // paired with the new LATCH and holdable by wallets: wallets trade it through the v6 zap, in HYPE
+const VAULTS_NOTE = () => `Only Latch vaults can hold $${esc(coin.symbol)}. Trade it from your vault: the vault v2 signer's "Buy a coin on a Latch curve" (pad version 6), or the hot signer for day-to-day trades. Its Uniswap pool moves it only through Latch's pad, so it trades on its curve. That pool takes liquidity only from the pad: a position anyone else opens there loses whatever fills with $${esc(coin.symbol)}.`;
 async function refresh() {
   coin = await loadCoin(id);
+  z6 = !coin.vaultsOnly && (await zap6Ready(coin).catch(() => false));
+  if (coin.vaultsOnly) { $("amt").disabled = true; $("go").disabled = true; $("quote").innerHTML = `<div><span>${VAULTS_NOTE()}</span></div>`; }
   document.title = `${coin.name} ($${coin.symbol}) · Latch`;
   if (!$("av").querySelector("img")) $("av").innerHTML = sigil(coin.address, coin.symbol, RULES.map((r) => !!(coin.claims.flags & r.flag)));
   // the coin's own image, when its metadata is hosted on latchedpad.com (other hosts aren't fetched)
@@ -31,10 +35,12 @@ async function refresh() {
   // its Uniswap pool (a Snowball coin's own, opened at launch or by its first roll): DexScreener's chart of it.
   // A coin with no pool yet gets a chart drawn from its curve trades instead.
   const forCoin = coin;
+  // A pool only the pad trades (a vaults-only coin's, or a LATCH pair's) can be pushed by anyone for almost nothing,
+  // so those coins chart their curve trades (review 24b L-1).
   poolOf(coin)
-    .then((pool) => {
+    .then(async (pool) => {
       if (forCoin !== coin) return;
-      if (!pool) return paintChart();
+      if (!pool || coin.vaultsOnly || (await zap6Ready(coin).catch(() => false))) return forCoin === coin && paintChart();
       const frame = $("chart-frame");
       frame.style.cssText = "position:relative;width:100%;height:440px;border:1px solid var(--line-2)";
       frame.innerHTML = `<iframe title="${esc(coin.symbol)} price chart on DexScreener" src="https://dexscreener.com/elysium/${pool.toLowerCase()}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=light&theme=light&chartStyle=1&chartType=usd&interval=15" style="position:absolute;inset:0;width:100%;height:100%;border:0" loading="lazy"></iframe>`;
@@ -130,7 +136,7 @@ async function paintChart() {
 let side = "buy", pay = "hype";
 // LATCH-paired v3 coins can also be bought with plain HYPE: the zap buys LATCH on Montra first, in the same transaction
 const viaZap = () => side === "buy" && pay === "hype" && zapReady(coin);
-const payUnit = () => (viaZap() ? "HYPE" : coin.unit);
+const payUnit = () => (viaZap() || z6 ? "HYPE" : coin.unit);
 $("paywith").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-pay]"); if (!b) return;
   pay = b.dataset.pay;
@@ -152,9 +158,24 @@ let plan = null, qseq = 0;
 async function quote() {
   const q = ++qseq, amt = toWei($("amt").value), v = $("verdict");
   plan = null; v.hidden = true; $("go").disabled = true;
+  if (coin?.vaultsOnly) { $("quote").innerHTML = `<div><span>${VAULTS_NOTE()}</span></div>`; return; }
   if (!amt) { $("quote").innerHTML = ""; return; }
   try {
-    if (viaZap()) {
+    if (z6 && side === "buy") { // HYPE -> the new LATCH -> the coin, in one transaction through LatchZapV6
+      const out = ((await zap6Out(coin, amt)) * 99n) / 100n;
+      const cost = out ? await zap6Cost(coin, out) : 0n;
+      if (q !== qseq) return;
+      if (!out || cost > amt) { $("quote").innerHTML = `<div><span>That's too little HYPE to buy any $${esc(coin.symbol)} right now.</span></div>`; return; }
+      plan = { kind: "zap6buy", amt, out };
+      $("quote").innerHTML = `<div><span>You get</span><b>${fmtNum(out)} $${esc(coin.symbol)}</b></div><div><span>How</span><b>HYPE → new LATCH → $${esc(coin.symbol)} on Latch, in one transaction</b></div><div><span>Cost now, fees included</span><b>${fmtNum(cost, 6)} HYPE</b></div><div><span>Most you pay (the rest comes back)</span><b>${fmtNum(amt, 6)} HYPE</b></div>`;
+      if (wallet.account) { const r = await wouldRefuse(coin.address, coin.pad, wallet.account, out); if (q !== qseq) return; verdict(r); } else $("go").disabled = false;
+    } else if (z6) { // the wallet's own sale (its loyalty fee), then the LATCH sold for HYPE
+      const net = await zap6SellOut(coin, amt);
+      if (q !== qseq) return;
+      plan = { kind: "zap6sell", amt, net, min: (net * 99n) / 100n };
+      $("quote").innerHTML = `<div><span>You receive</span><b>${fmtNum(net, 6)} HYPE</b></div><div><span>How</span><b>$${esc(coin.symbol)} → new LATCH → HYPE, in one transaction</b></div><div><span>Least, with 1% slippage</span><b>${fmtNum(plan.min, 6)} HYPE</b></div>`;
+      if (wallet.account) { const r = await wouldRefuse(coin.address, wallet.account, coin.pad, amt); if (q !== qseq) return; verdict(r); } else $("go").disabled = false;
+    } else if (viaZap()) {
       const out = await zapQuote(coin, amt); // a dry run of the real transaction: it also runs every rule
       if (q !== qseq) return;
       plan = { kind: "zap", amt, out, min: (out * 99n) / 100n };
@@ -205,7 +226,9 @@ $("go").addEventListener("click", async () => {
   if (!plan) return;
   $("go").disabled = true;
   try {
-    if (plan.kind === "zap") { await zapBuy(coin.address, plan.amt, plan.min); toast(`Bought about ${fmtNum(plan.out)} $${coin.symbol} with ${fmtNum(plan.amt, 4)} HYPE.`); }
+    if (plan.kind === "zap6buy") { await zap6Buy(coin.address, plan.out, plan.amt); toast(`Bought ${fmtNum(plan.out)} $${coin.symbol}; unspent HYPE came back.`); }
+    else if (plan.kind === "zap6sell") { await zap6Sell(coin.address, plan.amt, plan.min); toast(`Sold for about ${fmtNum(plan.net, 6)} HYPE.`); }
+    else if (plan.kind === "zap") { await zapBuy(coin.address, plan.amt, plan.min); toast(`Bought about ${fmtNum(plan.out)} $${coin.symbol} with ${fmtNum(plan.amt, 4)} HYPE.`); }
     else if (plan.kind === "buy") { await buy(coin.address, plan.out, plan.max, (s) => s === "approve" && toast(`First, let the pad take your ${coin.unit} (one approval), then confirm the buy.`)); toast(`Bought ${fmtNum(plan.out)} $${coin.symbol}.`); }
     else { await sell(coin.address, plan.amt, plan.min); toast(`Sold for ${fmtNum(plan.net, 6)} ${coin.unit}.`); }
     $("amt").value = ""; await refresh();
@@ -297,7 +320,7 @@ $("rw-join").addEventListener("click", async () => {
   try { await register(coin.address); toast("You're on the list: you earn from the next full half hour."); paintRewards(); } catch (e) { toast(explain(e), true); } finally { $("rw-join").disabled = false; }
 });
 
-refresh().catch((e) => { $("title").textContent = "Couldn't read this coin."; $("sub").textContent = explain(e); });
+refresh().catch((e) => { console.error(e); $("title").textContent = "Couldn't read this coin."; $("sub").textContent = explain(e); });
 
 // Pay with HYPE from HyperEVM: bridge it to this wallet on Elysium, then buy as usual.
 if (bridgeAvailable()) {
@@ -454,12 +477,135 @@ const MOD_WORDS = {
     const s = await dropStatus(coin.address, list[i][0], amount, proof).catch(() => null);
     $("drp-me").textContent = s?.claimed ? `Claimed: ${fmtNum(amount)} $${coin.symbol}.` : `Your share: ${fmtNum(amount)} $${coin.symbol}.`;
     $("drp-go").hidden = !s?.can;
+    $("drp-to-f").hidden = !s?.can || !coin.vaultsOnly;
     $("drp-go").onclick = async () => {
       $("drp-go").disabled = true;
-      try { await claimDrop(coin.address, list[i][0], amount, proof); toast("Claimed."); await mine(); paintWallet(); } catch (e) { toast(explain(e)); }
+      try {
+        if (coin.vaultsOnly) { // a vaults-only coin's share goes to a vault the wallet names (LatchDropV6.claimTo)
+          let to; try { to = getAddress($("drp-to").value.trim()); } catch { throw new Error("Paste your Latch vault's address."); }
+          if (!(await canHold(coin.address, to))) throw new Error("That address can't hold this coin. Use a Latch vault's address.");
+          await claimDropTo(coin.address, amount, proof, to);
+        } else await claimDrop(coin.address, list[i][0], amount, proof);
+        toast("Claimed."); await mine(); paintWallet();
+      } catch (e) { toast(explain(e)); }
       $("drp-go").disabled = false;
     };
   };
+  await mine();
+  wallet.on?.(mine);
+})();
+
+// ── v5 coins: the migration from an old coin ──
+(async () => {
+  while (!coin) await new Promise((r) => setTimeout(r, 250));
+  const m = coin.v4x?.migration;
+  if (!m) return;
+  const old = await oldCoinInfo(m.from).catch(() => null);
+  const sym = old ? old.symbol : short(m.from), dec = old?.decimals ?? 18;
+  const fmtOld = (v) => fmtNum(Number(formatUnits(v, dec)));
+  const per = Number(formatUnits(m.amount, 18)) / Number(formatUnits(m.oldSupply, dec));
+  const left = m.deadline - Math.floor(Date.now() / 1000), open = !m.swept && left > 0;
+  $("mig").hidden = false;
+  $("mig-unit").textContent = `$${sym}`;
+  $("mig-sub").innerHTML = `This coin is the new home of <a href="${explorer}/address/${m.from}" target="_blank" rel="noopener">$${esc(sym)}</a>. ${fmtNum(m.amount)} $${esc(coin.symbol)} were set aside at launch for its holders: every $${esc(sym)} swaps for ${+per.toPrecision(6)} $${esc(coin.symbol)}, fixed at launch. Swapped $${esc(sym)} go to the burn address, and the new coins are released to the swapper over 30 days. At launch the creator's wallet held ${fmtOld(m.creatorHeld)} $${esc(sym)} (${+((Number(formatUnits(m.creatorHeld, dec)) / Number(formatUnits(m.oldSupply, dec))) * 100).toFixed(2)}% of its circulating supply), so it can swap for up to ${fmtNum((m.creatorHeld * m.amount) / m.oldSupply)} $${esc(coin.symbol)}; its other wallets aren't counted. ${fmtNum(m.paid)} $${esc(coin.symbol)} swapped for so far. ${m.swept ? "Closed: the rest was burned." : open ? `Swaps close in ${Math.ceil(left / 86400)} days; what's left is then burned.` : "Swaps are closed; the rest can be burned."}`;
+  let have = 0n;
+  const v6 = !!coin.vaultsOnly;
+  $("mig-v6").hidden = !v6;
+  // a vaults-only coin's swap is released to a vault: one the holder names, or a new vault v2 made in the same transaction
+  const target = async () => {
+    const raw = $("mig-to").value.trim(), pol = $("mig-pol").value.trim();
+    if (raw) return { to: getAddress(raw) };
+    if (pol) { const P = policyV2(pol); return { P, to: await vaultV2For(P) }; }
+    return null;
+  };
+  let vestOf = () => wallet.account;
+  if (v6) {
+    vestOf = () => { try { return getAddress($("mig-to").value.trim()); } catch { return null; } };
+    // review 24b N-5: show what the coins are going to, so a mistyped vault or a swapped policy is caught before the swap
+    const showTo = async () => {
+      const out = $("mig-to-out"), raw = $("mig-to").value.trim();
+      if (!raw) return (out.textContent = "");
+      let a; try { a = getAddress(raw); } catch { return (out.textContent = "That isn't an address."); }
+      const k = await vaultV2Key(a).catch(() => null);
+      if (k) return (out.textContent = `This vault v2 signs with key ${k}. Check that it matches the key id your vault v2 signer shows. Coins sent to someone else's vault can't come back.`);
+      out.textContent = (await canHold(coin.address, a).catch(() => false)) ? "This address can hold the coin. Check it carefully: coins sent to someone else's vault can't come back." : `This address can't hold $${coin.symbol}: only Latch vaults can.`;
+    };
+    $("mig-to").addEventListener("input", () => { mine(); showTo(); });
+    $("mig-pol").addEventListener("input", async () => {
+      try { const t = await target(); $("mig-pol-out").textContent = t?.P ? `This policy makes the vault ${t.to}. ${policyWords(t.P)} Check that this is the vault and the terms your signer showed.` : ""; }
+      catch (e) { $("mig-pol-out").textContent = e.message; }
+    });
+  }
+  const amt = () => {
+    const v = $("mig-amt").value.trim();
+    if (!v) return 0n;
+    if (!/^\d*\.?\d*$/.test(v)) return -1n;
+    const [i, f = ""] = v.split(".");
+    return BigInt(i || "0") * 10n ** BigInt(dec) + BigInt((f + "0".repeat(dec)).slice(0, dec) || "0");
+  };
+  const quote = async () => {
+    const a = amt();
+    if (a <= 0n) { $("mig-out").textContent = a < 0n ? "Enter a number." : ""; $("mig-go").disabled = true; return; }
+    const q = await migrationQuote(coin.address, m.from, wallet.account, a).catch(() => null);
+    if (!q) { $("mig-out").textContent = "Couldn't get a quote right now."; $("mig-go").disabled = true; return; }
+    $("mig-out").textContent = a > have ? `More than this wallet holds (${fmtOld(have)} $${sym}).` : `You get ${fmtNum(q.out)} $${coin.symbol}, released to ${v6 ? "the vault" : "this wallet"} over 30 days${vest.waiting ? " (joined with the coins already on their way, finishing at the amount-weighted average of the two end dates)" : ""}. Once here they follow this coin's rules.`;
+    $("mig-go").disabled = a > have || q.out === 0n;
+  };
+  let vest = { waiting: 0n, ready: 0n, end: 0 };
+  const paintVest = () => {
+    const box = $("mig-vest");
+    box.hidden = !vest.waiting;
+    if (!vest.waiting) return;
+    const days = Math.max(0, Math.ceil((vest.end - Date.now() / 1000) / 86400));
+    $("mig-vest-t").textContent = `On their way to ${v6 ? "this vault" : "this wallet"}: ${fmtNum(vest.waiting)} $${coin.symbol}, all released ${days ? `in ${days} day${days === 1 ? "" : "s"}` : "now"}. Ready now: ${fmtNum(vest.ready)} $${coin.symbol}.`;
+    $("mig-rel").disabled = !vest.ready;
+  };
+  const mine = async () => {
+    if (!wallet.account) { $("mig-me").textContent = open ? `Connect a wallet that holds $${sym} to swap.` : ""; $("mig-form").hidden = true; vest = { waiting: 0n, ready: 0n, end: 0 }; return paintVest(); }
+    const q0 = await migrationQuote(coin.address, m.from, wallet.account, 0n, vestOf()).catch(() => null);
+    have = q0?.have ?? 0n;
+    vest = q0 ? { waiting: q0.waiting, ready: q0.ready, end: q0.end } : { waiting: 0n, ready: 0n, end: 0 };
+    paintVest();
+    if (!open) { $("mig-form").hidden = true; $("mig-me").textContent = ""; return; }
+    $("mig-me").textContent = have ? `This wallet holds ${fmtOld(have)} $${sym}.` : `This wallet holds no $${sym}.`;
+    $("mig-form").hidden = !have;
+    $("mig-go").textContent = `Swap for $${coin.symbol}`;
+    await quote();
+  };
+  $("mig-amt").addEventListener("input", quote);
+  $("mig-go").addEventListener("click", async () => {
+    const a = amt();
+    if (a <= 0n) return;
+    $("mig-go").disabled = true;
+    try {
+      const q = await migrationQuote(coin.address, m.from, wallet.account, a);
+      const step = (s) => s === "approve" && toast(`First, let the migration take your $${sym} (one approval), then confirm the swap.`);
+      if (v6) {
+        const t = await target();
+        if (!t) throw new Error("Name the Latch vault the new coins go to, or paste a vault v2 policy to make one.");
+        if (t.P) await migrateIntoNewVault(coin.address, m.from, a, q.out, t.P, step);
+        else await migrateInto(coin.address, m.from, a, q.out, t.to, step);
+        if (t.P) { $("mig-to").value = t.to; $("mig-pol").value = ""; }
+        toast(`Swapped. ${fmtNum(q.out)} $${coin.symbol} are on their way to the vault ${short(t.to)}, released over 30 days.`);
+      } else {
+        await migrateIn(coin.address, m.from, a, q.out, step);
+        toast(`Swapped. ${fmtNum(q.out)} $${coin.symbol} are on their way to your wallet, released over 30 days.`);
+      }
+      $("mig-amt").value = "";
+      await mine(); paintWallet();
+    } catch (e) { toast(explain(e), true); $("mig-go").disabled = false; }
+  });
+  $("mig-rel").addEventListener("click", async () => {
+    $("mig-rel").disabled = true;
+    try {
+      const r = vest.ready;
+      const who = vestOf();
+      await releaseMigrated(coin.address, who);
+      toast(`Released ${fmtNum(r)} $${coin.symbol} to ${v6 ? short(who) : "your wallet"}.`);
+      await mine(); paintWallet();
+    } catch (e) { toast(explain(e), true); $("mig-rel").disabled = false; }
+  });
+  setInterval(() => { if (vest.waiting && wallet.account) mine(); }, 60_000);
   await mine();
   wallet.on?.(mine);
 })();

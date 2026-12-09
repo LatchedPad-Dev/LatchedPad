@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src *; img-src data:">
+<title>Latch hot signer</title>
+<style>
+  :root { --ink: #16130f; --paper: #f6f2ea; --rule: #d9d1c2; --mute: #6c645a; --bad: #a3261b; --ok: #24603a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { font: 600 28px/1.2 Georgia, "Times New Roman", serif; margin: 0 0 4px; }
+  h2 { font: 600 19px/1.3 Georgia, serif; margin: 0 0 12px; padding-top: 18px; border-top: 1px solid var(--rule); }
+  .lede { color: var(--mute); margin: 0 0 24px; }
+  section { margin-bottom: 28px; }
+  label { display: block; font-size: 13px; color: var(--mute); margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; font: 14px ui-monospace, Consolas, monospace; padding: 8px 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); border-radius: 2px; }
+  textarea { min-height: 90px; resize: vertical; }
+  input[type=checkbox] { width: auto; }
+  button { font: 600 14px system-ui, sans-serif; padding: 9px 16px; margin: 12px 8px 0 0; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); cursor: pointer; border-radius: 2px; }
+  button.alt { background: transparent; color: var(--ink); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .note { white-space: pre-wrap; font-size: 13px; margin-top: 10px; color: var(--ok); }
+  .note.bad { color: var(--bad); }
+  .mono { font: 13px ui-monospace, Consolas, monospace; word-break: break-all; }
+  ol.words { columns: 4; padding: 12px 16px; margin: 12px 0; border: 1px solid var(--rule); background: #fff; list-style: none; }
+  ol.words li { font: 14px ui-monospace, Consolas, monospace; padding: 2px 0; }
+  ol.words span { display: inline-block; width: 2.2em; color: var(--mute); }
+  pre { background: #fff; border: 1px solid var(--rule); padding: 10px; font-size: 12px; overflow-x: auto; }
+  .warn { border-left: 3px solid var(--bad); padding: 8px 12px; background: #fff; font-size: 13px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } ol.words { columns: 2; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Latch hot signer</h1>
+  <p class="lede">A hash-based trading key for a Latch v2 vault, kept in this browser. The vault lets it buy and sell only, keeps everything it trades for, and caps what it can spend each day. Your 24 words never go here: the offline signer sets this key and can clear it.</p>
+  <section id="step1">
+    <h2>1. Vault</h2>
+    <div class="row">
+      <div><label for="chain">Chain</label><select id="chain"><option value="99901">Elysium mainnet (99901)</option><option value="99801">Elysium testnet (99801)</option><option value="31337">Local test chain (31337)</option></select></div>
+      <div><label for="factory">Vault v2 factory address</label><input id="factory" spellcheck="false"></div>
+    </div>
+    <label for="vault">Vault address</label><input id="vault" spellcheck="false">
+    <button id="open">Open this vault's hot key</button>
+    <div id="keymsg" class="note"></div>
+    <label>Hot key (paste into the offline signer's "Set the hot key")</label>
+    <pre id="pk"></pre>
+    <label><input id="sure" type="checkbox"> I want to replace this browser's hot key (for example, if this computer may be compromised)</label>
+    <button id="replace" class="alt">Make a new hot key</button>
+    <p class="warn">This key exists only in this browser. Don't copy this browser's data to another device. Two devices signing with one key would break it. If this browser's data is lost, clear the key with the offline signer and make a new one here.</p>
+  </section>
+  <section id="step2" hidden>
+    <h2>2. Read the chain</h2>
+    <label for="rpc">RPC address</label>
+    <input id="rpc" value="https://rpc.elysium.kinetiq.xyz" spellcheck="false">
+    <button id="read" class="alt">Read</button>
+    <label for="mined">Signatures of this key used on chain</label>
+    <input id="mined" type="number" min="0">
+    <div id="readmsg" class="note"></div>
+  </section>
+  <section id="step3" hidden>
+    <h2>3. Trade</h2>
+    <div class="row">
+      <div><label for="kind">Trade</label><select id="kind"><option value="buy">Buy on a Latch curve</option><option value="sell">Sell on a Latch curve</option><option value="swap">Swap on a Uniswap v3 pool</option></select></div>
+      <div><label for="ver">Latch pad version (curves)</label><select id="ver"><option value="5">v5</option><option value="6">v6</option></select></div>
+    </div>
+    <div id="f-buy">
+      <label for="b-token">Coin address</label><input id="b-token" spellcheck="false">
+      <div class="row"><div><label for="b-out">Coins to buy</label><input id="b-out"></div><div><label for="b-max">Most to pay</label><input id="b-max"></div></div>
+      <label for="b-quote">Paid in (blank for HYPE, or the pair token's address)</label><input id="b-quote" spellcheck="false">
+    </div>
+    <div id="f-sell" hidden>
+      <label for="s-token">Coin address</label><input id="s-token" spellcheck="false">
+      <div class="row"><div><label for="s-in">Coins to sell</label><input id="s-in"></div><div><label for="s-min">Least to receive</label><input id="s-min" value="0"></div></div>
+    </div>
+    <div id="f-swap" hidden>
+      <div class="row"><div><label for="w-in">Token in (blank for HYPE)</label><input id="w-in" spellcheck="false"></div><div><label for="w-out">Token out (blank for HYPE)</label><input id="w-out" spellcheck="false"></div></div>
+      <div class="row"><div><label for="w-amt">Amount in</label><input id="w-amt"></div><div><label for="w-min">Least out</label><input id="w-min" value="0"></div></div>
+      <div class="row"><div><label for="w-fee">Pool fee tier</label><select id="w-fee"><option value="10000">1%</option><option value="3000">0.3%</option><option value="500">0.05%</option></select></div><div></div></div>
+    </div>
+    <div class="row"><div><label for="mins">Valid for (minutes, at most 60)</label><input id="mins" type="number" min="1" max="60" value="10"></div><div></div></div>
+    <button id="sign">Sign trade</button>
+    <button id="wallet" class="alt">Send with browser wallet</button>
+    <button id="burn" class="alt">Burn the pending signature</button>
+    <button id="abandon" class="alt" title="Only after its deadline, and only when the vault no longer signs with this key">Abandon a pending signature the vault can no longer use</button>
+    <div id="signmsg" class="note"></div>
+    <label for="out">Transaction data. Send it to the vault address from any account.</label>
+    <textarea id="out" class="mono" readonly></textarea>
+    <button id="copy" class="alt">Copy</button>
+  </section>
+</main>
+<script type="module">/*BUNDLE*/</script>
+</body>
+</html>

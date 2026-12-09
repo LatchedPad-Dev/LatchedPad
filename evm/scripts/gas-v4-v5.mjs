@@ -33,7 +33,7 @@ async function measure(v) {
   for (const a of [creator, alice, bob, carol]) await tc.setBalance({ address: a.address, value: parseEther("100000") });
   const L = { name: "Gas", symbol: "GAS", uri: "", supply: 1_000_000_000n * E, claims, quote: WHYPE, virtualQuote: 300n * E, sniperBps: 0, sniperSecs: 0, rules: [],
     stages: [{ mcap: 0n, feeBps: 100, creatorBps: 5000, rewardsBps: 3000, burnBps: 1000 }], payees: [{ to: creator.address, bps: 10000 }],
-    extra: { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropCfg: noDrop, ...(v === 5 ? { pqCommit: "0x" + "00".repeat(32) } : {}) };
+    extra: { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropCfg: noDrop, ...(v === 5 ? { pqCommit: "0x" + "00".repeat(32), migrate: { from: "0x0000000000000000000000000000000000000000", bps: 0 } } : {}) };
   const g = {};
   let r = await send(creator, pad, P, "launch", [L], BigInt(D[v].launchFee));
   g.launch = r.gasUsed;

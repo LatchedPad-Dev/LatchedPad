@@ -5,12 +5,39 @@ import { chrome, esc } from "../ui.js";
 import { checks as runChecks, configHash, canon, simSummary } from "../preflight.js";
 import { verifyDoc } from "../preflight-verify.js";
 import KEYS from "../../../release/pubkeys.json";
+import { pub } from "../chain.js";
+import { V4_PAD, V5_PAD, V6_PAD } from "../config.js";
 
 await chrome("preflight");
 const $ = (id) => document.getElementById(id);
 const MARK = { fail: "✕", warn: "!", info: "i", pass: "✓" };
 const row = (k, v) => `<li><span>${k}</span><span>${v}</span></li>`;
 const verifySigs = (doc) => verifyDoc(doc, KEYS);
+
+// The keys this page checks with come with the site. Show their fingerprints, so anyone can compare them with
+// release/pubkeys.json in the public repo, or check a report without the site (release/release.mjs verify-doc).
+const fp = async (bytes) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+const KEY_FP = Promise.all([fp(Uint8Array.from(KEYS.ed25519.match(/../g), (b) => parseInt(b, 16))), fp(Uint8Array.from(atob(KEYS.mldsa65), (c) => c.charCodeAt(0)))]);
+
+// A signed report names its coin only when it was signed after launch. Check that coin on chain: its name, symbol,
+// a supply no larger than the setup's (coins burn), and the launcher the setup was made for.
+const ERC = ["name", "symbol", "totalSupply"].map((n) => ({ type: "function", name: n, stateMutability: "view", inputs: [], outputs: [{ type: n === "totalSupply" ? "uint256" : "string" }] }));
+const VENUES = [{ type: "function", name: "venues", stateMutability: "view", inputs: [], outputs: [{ type: "address[]" }] }];
+async function coinRow(c, cfg) {
+  if (!c) return { ok: false, html: row("Coin", "None named. This report covers a setup, not a launched coin: on its own it says nothing about any coin you are looking at. A report signed after launch names its coin, and this page then checks that coin.") };
+  const a = String(c.address || "");
+  if (!/^0x[0-9a-fA-F]{40}$/.test(a) || Number(c.chainId) !== 99901) return { ok: false, html: row("Coin", "✕ not an Elysium coin address") };
+  try {
+    const [name, symbol, supply] = await Promise.all(ERC.map((f) => pub.readContract({ address: a, abi: ERC, functionName: f.name })));
+    const pad = (await pub.readContract({ address: a, abi: VENUES, functionName: "venues" }).catch(() => [""]))[0]; // no venues(): not a v4-v6 Latch coin
+    const pads = (cfg.pad === "v4" ? [V4_PAD] : [V5_PAD, V6_PAD]).filter(Boolean).map((x) => x.toLowerCase());
+    const max = BigInt(String(cfg.supply).split(".")[0] || "0") * 10n ** 18n;
+    const bad = [name !== cfg.name && "name", symbol !== cfg.symbol && "symbol", supply > max && "supply", !pads.includes(String(pad).toLowerCase()) && "launcher"].filter(Boolean);
+    const link = `<a href="coin.html?c=${a}">${esc(a.slice(0, 8))}…${esc(a.slice(-6))}</a>`;
+    return bad.length ? { ok: false, html: row("Coin", `✕ ${link} differs from this setup: ${bad.join(", ")}`) }
+      : { ok: true, html: row("Coin", `✓ ${link}: name, symbol, supply and launcher match this setup. Its rules and stages are on its coin page.`) };
+  } catch { return { ok: false, html: row("Coin", `✕ could not read ${esc(a)} on Elysium`) }; }
+}
 
 async function show(doc, from) {
   $("pf-res-w").hidden = false;
@@ -35,10 +62,14 @@ async function show(doc, from) {
     v.push(row("ML-DSA-65", ok(sig.pq, "valid, release key", "INVALID")));
     if (!sig.domain) v.push(row("Domain", "✕ not latchedpad/preflight/v1"));
     if (doc.review) v.push(row("Reviewed", `${esc(doc.review.by || "")} · ${esc(doc.review.at || "")}${doc.review.note ? `<br>${esc(doc.review.note)}` : ""}`));
+    const [fe, fq] = await KEY_FP;
+    v.push(row("Release keys", `Checked with the keys this site serves: Ed25519 ${fe}…, ML-DSA-65 ${fq}…. Compare them with release/pubkeys.json in the public repo, or check the file without this site: node release/release.mjs verify-doc &lt;report.json&gt; release/pubkeys.json`));
   }
+  const coin = sig.signed ? await coinRow(doc.coin, cfg) : { ok: false };
+  if (coin.html) v.push(coin.html);
   v.push(row("Config hash", ok(hashOk, `matches (${hash.slice(0, 16)}…)`, "does not match the setup in the report")));
   v.push(row("Checks", ok(checksOk, "recomputed here and identical", "recomputed here and different: the list below is the recomputed one")));
-  if (sig.signed && sig.ed && sig.pq && hashOk && checksOk) v.unshift(row("Verdict", "✓ Signed by LatchedPad and consistent with this setup."));
+  if (sig.signed && sig.ed && sig.pq && hashOk && checksOk) v.unshift(row("Verdict", coin.ok ? "✓ Signed by LatchedPad for this coin and consistent with this setup." : doc.coin ? "✕ Signed, but the coin it names doesn't match this setup." : "✓ Signed by LatchedPad and consistent with this setup. It names no coin."));
   else if (sig.signed) v.unshift(row("Verdict", "✕ Don't rely on this report."));
   $("pf-verdict").innerHTML = v.join("");
   $("pf-checks").innerHTML = recomputed.map((c) => row(`${MARK[c.status]} ${esc(c.status)}`, `<b style="font-weight:500">${esc(c.title)}</b><br>${esc(c.detail)}`)).join("");

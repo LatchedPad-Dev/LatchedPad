@@ -47,6 +47,14 @@ export const V4PAD = { pad: "0x5b6eEDE9709c75aaD9472df0Be4c0D7252DC0513", ext: "
 // null until evm/scripts/deploy-v5.mjs runs; ops/apply-v5.sh writes it from the deployment record. New launches go
 // here once set. Shape: { pad, ext, impl, zap, drop, buyback, block }.
 export const V5PAD = null;
+// The v6 launcher (LatchPadV6, v5's ext reused): v5's features plus vaults-only coins (only Latch vaults, the coin's own
+// curve and pool, and Latch's contracts can hold them), vault v2 fee seats for those coins, and a migration window the
+// launcher picks (90 to 365 days). It has its own drop (LatchDropV6: swap into a vault, claim a holder drop into a vault).
+// Pairs with the new LATCH (the pad's latchV6, which is vaults-only): vaults trade them directly, wallets through the v6
+// zap (LatchZapV6: HYPE to LATCH to the coin, and back). null until evm/scripts/deploy-v6.mjs runs; ops/apply-v6.sh
+// writes it from the deployment record. Launches with "Vaults only" or a LATCH pair go here; other launches stay on v5.
+// Shape: { pad, zap, ext, impl, drop, block }.
+export const V6PAD = null;
 // The Latch Hub (Connect): imports any token for locks, the marketplace, the Rising Floor, loans, buybacks and alliances.
 // Deployed by evm/scripts/deploy-hub.mjs; null until then.
 export const HUB = { hub: "0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b", locks: "0x55322952f89652732DcE7E11cb6146e36Fcb376c", lend: "0x41bf3438D408398bcAE9789F87fCC9df6e21B086", alliances: "0x22C40949c24175D955f2c3d99f5dd164BC144464", block: 15249593n };
@@ -60,7 +68,7 @@ function override() {
   try {
     if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return null;
     const q = new URLSearchParams(location.search);
-    if (q.get("rpc")) sessionStorage.setItem("latch.test", JSON.stringify({ rpc: q.get("rpc"), pad: q.get("pad") || PAD, snow: q.get("snow") || "", pair: q.get("pair") || "", whype: q.get("whype") || "", latch: q.get("latch") || "", bb: q.get("bb") || "", bbBlock: q.get("bbBlock") || "0", hub: q.get("hub") || "", factory: q.get("factory") || "", v3: q.get("v3") || "", zap: q.get("zap") || "", v3old: q.get("v3old") || "", zapold: q.get("zapold") || "", v4: q.get("v4") || "", zap4: q.get("zap4") || "", drop4: q.get("drop4") || "", v5: q.get("v5") || "", zap5: q.get("zap5") || "", drop5: q.get("drop5") || "", block5: q.get("block5") || "0", scan: q.get("scan") || "", locks: q.get("locks") || "", lend: q.get("lend") || "", all: q.get("all") || "", pqf: q.get("pqf") || "", pqi: q.get("pqi") || "", hubBlock: q.get("hubBlock") || "0", block: q.get("block") || String(DEPLOY_BLOCK), chain: q.get("chain") || "31337" }));
+    if (q.get("rpc")) sessionStorage.setItem("latch.test", JSON.stringify({ rpc: q.get("rpc"), pad: q.get("pad") || PAD, snow: q.get("snow") || "", pair: q.get("pair") || "", whype: q.get("whype") || "", latch: q.get("latch") || "", bb: q.get("bb") || "", bbBlock: q.get("bbBlock") || "0", hub: q.get("hub") || "", factory: q.get("factory") || "", v3: q.get("v3") || "", zap: q.get("zap") || "", v3old: q.get("v3old") || "", zapold: q.get("zapold") || "", v4: q.get("v4") || "", zap4: q.get("zap4") || "", drop4: q.get("drop4") || "", v5: q.get("v5") || "", zap5: q.get("zap5") || "", drop5: q.get("drop5") || "", block5: q.get("block5") || "0", v6: q.get("v6") || "", zap6: q.get("zap6") || "", drop6: q.get("drop6") || "", block6: q.get("block6") || "0", pqf2: q.get("pqf2") || "", pqi2: q.get("pqi2") || "", scan: q.get("scan") || "", locks: q.get("locks") || "", lend: q.get("lend") || "", all: q.get("all") || "", pqf: q.get("pqf") || "", pqi: q.get("pqi") || "", hubBlock: q.get("hubBlock") || "0", block: q.get("block") || String(DEPLOY_BLOCK), chain: q.get("chain") || "31337" }));
     return JSON.parse(sessionStorage.getItem("latch.test") || "null");
   } catch { return null; }
 }
@@ -86,6 +94,10 @@ export const V5_PAD = t ? (t.v5 || null) : V5PAD?.pad || null;
 export const V5_ZAP = t ? (t.zap5 || null) : V5PAD?.zap || null;
 export const V5_DROP = t ? (t.drop5 || null) : V5PAD?.drop || null;
 export const V5_BLOCK = t ? BigInt(t.block5 || "0") : V5PAD?.block || 0n;
+export const V6_PAD = t ? (t.v6 || null) : V6PAD?.pad || null;
+export const V6_ZAP = t ? (t.zap6 || null) : V6PAD?.zap || null;
+export const V6_DROP = t ? (t.drop6 || null) : V6PAD?.drop || null;
+export const V6_BLOCK = t ? BigInt(t.block6 || "0") : V6PAD?.block || 0n;
 export const UNI_ADDR = t && t.factory ? { ...UNI, factory: t.factory } : UNI;
 export const HUB_ADDR = t ? (t.hub ? { hub: t.hub, locks: t.locks, lend: t.lend, alliances: t.all, block: BigInt(t.hubBlock || "0") } : null) : HUB;
 export const explorer = (kind, id) => `${ELYSIUM.blockExplorers.default.url}/${kind}/${id}`;
@@ -94,6 +106,11 @@ export const explorer = (kind, id) => `${ELYSIUM.blockExplorers.default.url}/${k
 // Post-quantum vault factory (plan Phase 1). null until it is deployed and its code hashes are in the signed release
 // manifest; the launch page's "fee seat protection" step stays hidden until then.
 const PQVAULT_LIVE = { factory: "0x945b894957C214617BB7335f9AFc13d1238F6a9a", implementation: "0x0Cbf66543c8015994842CEbB905B7150C09baF70", factoryHash: "0x5460f1982dd6ad005044dc2d10f90cc7fe9ddfa0769b625fda6a9d62cc9bb531", implHash: "0xaf1dfcb03085a040833cbc96580e2e6194cd5e8f7aa0b91e327c5230ce30e8ac" };
+// Vault v2 (pq/VAULT-V2.md): HSS keys, rotation, COMMITTED, a hot key for trades, watchtowers. Deployed with v6 by
+// deploy-v6.mjs; ops/apply-v6.sh writes it. The signer v2 page is pinned by hash like the first signer.
+const PQVAULT2_LIVE = null; // { factory, implementation, verifier, factoryHash, implHash, block }
+export const PQVAULT2 = t ? (t.pqf2 ? { factory: t.pqf2, implementation: t.pqi2, factoryHash: null, implHash: null, block: 0n } : null) : PQVAULT2_LIVE;
+export const SIGNER2 = null; // { file: "latch-vault-signer-v2.html", sha256 }, set with the mainnet build
 export const PQVAULT = t ? (t.pqf ? { factory: t.pqf, implementation: t.pqi, factoryHash: null, implHash: null } : null) : PQVAULT_LIVE;
 // The offline signer, pinned by hash (pq/dist/manifest.json)
 export const SIGNER = { file: "latch-vault-signer.html", sha256: "eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b" };

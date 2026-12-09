@@ -45,6 +45,11 @@ t("two buy pauses", (c) => { c.rules = [{ id: 0, p: { win: 600, pause: 3600, min
 t("wallets-only on v4 refuses vaults", (c) => { c.rules = [{ id: 7, p: {}, fromStage: 0, untilStage: 0 }]; }, ["info:vault-hold"]);
 t("wallets-only on v5 doesn't", (c) => { c.pad = "v5"; c.pqCommit = true; c.rules = [{ id: 7, p: {}, fromStage: 0, untilStage: 0 }]; }, [], ["vault-hold"]);
 t("v5 without pq key", (c) => { c.pad = "v5"; }, ["info:pq-commit"]);
+t("migration on v5", (c) => { c.pad = "v5"; c.pqCommit = true; c.migrateBps = 6000; c.migrateFrom = "0xabc"; }, ["info:mig-curve", "info:mig-rewards"], ["mig-pad", "mig-from", "mig-share"]);
+t("migration on v4 reverts", (c) => { c.migrateBps = 5000; c.migrateFrom = "0xabc"; }, ["fail:mig-pad"]);
+t("migration with no old coin", (c) => { c.pad = "v5"; c.migrateBps = 5000; }, ["fail:mig-from"]);
+t("migration and drop over 90%", (c) => { c.pad = "v5"; c.migrateBps = 8600; c.dropBps = 500; c.migrateFrom = "0xabc"; }, ["fail:mig-share"]);
+t("migration raises the opening cap", (c) => { c.pad = "v5"; c.migrateBps = 6000; c.migrateFrom = "0xabc"; c.stages.push({ mcap: "70", feeBps: 75, creatorBps: 0, rewardsBps: 0, burnBps: 10000 }); }, ["warn:stage-2-now"]);
 t("hours pause burns", (c) => { c.claims.flags = 8; c.claims.hoursStart = 13; c.claims.hoursEnd = 21; }, ["info:hours-pots"]);
 
 // the report: deterministic, hash bound to the config, sim runs for HYPE pairs only
@@ -55,6 +60,7 @@ ok("report is deterministic", canon(a) === canon(b));
 ok("config hash changes with the config", a.configHash !== (await configHash({ ...cfg, symbol: "TSU" })));
 ok("sim runs on a HYPE pair", !!a.sim && a.sim.withRules.holders > 0);
 ok("sim skipped on a LATCH pair", simSummary({ ...cfg, pair: "latch" }) === null);
+ok("sim skipped for a migration", simSummary({ ...cfg, pad: "v5", migrateBps: 5000, migrateFrom: "0xabc" }) === null);
 ok(`report under 5 s (${ms} ms)`, ms < 5000);
 console.log(`\nsim: snipers at 10 min ${a.sim.withRules.sniperAt10}% with rules, ${a.sim.noRules.sniperAt10}% without`);
 console.log(`${pass} passed, ${fail} failed`);

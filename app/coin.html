@@ -59,7 +59,27 @@
       </section>
       <section class="panel" id="drp" hidden><h2>Holder drop</h2><p class="sub" id="drp-sub"></p>
         <p class="hint" id="drp-me"></p>
+        <label class="hint" id="drp-to-f" hidden>Only Latch vaults can hold this coin. Your share goes to this vault: <input type="text" id="drp-to" spellcheck="false" autocomplete="off" placeholder="0x… your Latch vault"></label>
         <button class="btn ghost wide" type="button" id="drp-go" hidden>Claim my share</button>
+      </section>
+      <section class="panel" id="mig" hidden><h2>Migration</h2><p class="sub" id="mig-sub"></p>
+        <p class="hint" id="mig-me"></p>
+        <div id="mig-vest" hidden><p class="hint" id="mig-vest-t"></p><button class="btn wide" type="button" id="mig-rel" disabled>Release</button></div>
+        <div id="mig-form" hidden>
+          <label class="amount"><span class="sr">Old coins to swap</span><input type="text" id="mig-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="mig-unit">OLD</span></label>
+          <div id="mig-v6" hidden>
+            <p class="hint">Only Latch vaults can hold this coin, so the new coins are released to a vault you name. Anyone can release them to it.</p>
+            <label class="hint">Your Latch vault: <input type="text" id="mig-to" spellcheck="false" autocomplete="off" placeholder="0x… a vault v1 or v2"></label>
+            <p class="hint" id="mig-to-out"></p>
+            <details><summary class="hint">No vault yet? Make one in the same transaction</summary>
+              <p class="hint">Make a vault v2 with the vault v2 signer on an offline computer and paste its Policy box here. The swap makes that vault and releases the coins to it. Leave the address above empty.</p>
+              <textarea id="mig-pol" rows="5" spellcheck="false" style="width:100%;font:12px ui-monospace,monospace"></textarea>
+              <p class="hint" id="mig-pol-out"></p>
+            </details>
+          </div>
+          <p class="hint" id="mig-out"></p>
+          <button class="btn wide" type="button" id="mig-go" disabled>Swap</button>
+        </div>
       </section>
       <section class="panel" id="rw" hidden><h2>Holder rewards</h2><p class="sub" id="rw-sub">Every 30 minutes, this coin's reward pot is paid to everyone who held at least 1% of the circulating supply for the whole half hour, in proportion to what they held.</p>
         <div class="quote" style="margin:0 0 14px"><div><span>In the pot</span><b id="rw-pot">—</b></div><div><span>Next payout</span><b id="rw-next">—</b></div><div><span>Holders on the list</span><b id="rw-n">—</b></div><div><span>1% right now</span><b id="rw-thr">—</b></div><div><span>Paid so far</span><b id="rw-paid">—</b></div></div>

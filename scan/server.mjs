@@ -1,9 +1,10 @@
-// LatchScan: indexes every Latch coin on Elysium (all launchers: v1, Snowball, pairing, v3, v4, v5) and serves
+// LatchScan: indexes every Latch coin on Elysium (all launchers: v1, Snowball, pairing, v3, v4, v5, v6) and serves
 // scan.latchedpad.com/api: coins, trades (curve and Uniswap pool), candles, holders, wallets, creator-signed profiles,
 // and holder-drop snapshots for v4 and v5 launches. One process, SQLite (node:sqlite), reads only: it holds no keys.
 //   node server.mjs                 index + serve on 127.0.0.1:18700
-// Env: RPC, PORT, DB, START (first block), V4 (v4 pad), V5 (v5 pad), PADS_EXTRA (JSON [{address,kind}]), HYPE_USD (fixed, tests),
-//      PQ_FACTORY, PQ_CANARY, PQ_START (post-quantum vaults, see vaults.mjs; off while PQ_FACTORY is unset)
+// Env: RPC, PORT, DB, START (first block), V4 (v4 pad), V5 (v5 pad), V6 (v6 pad), PADS_EXTRA (JSON [{address,kind}]), HYPE_USD (fixed, tests),
+//      PQ_FACTORY, PQ_CANARY, PQ_START (post-quantum vaults, see vaults.mjs; off while PQ_FACTORY is unset),
+//      PQ2_FACTORY, PQ2_START (vault v2, see vaults2.mjs; off while PQ2_FACTORY is unset)
 import http from "node:http";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -12,10 +13,12 @@ import { PAD_ABI, SNOW_PAD_ABI, PAIR_PAD_ABI } from "./abi/abi.js";
 import { V3_PAD_ABI } from "./abi/v3-abi.js";
 import { V4_PAD_ABI } from "./abi/v4-abi.js";
 import { V5_PAD_ABI } from "./abi/v5-abi.js";
+import { V6_PAD_ABI } from "./abi/v6-abi.js";
 import { LOCKS_ABI } from "./abi/hub-abi.js";
 import { tree } from "./abi/merkle.js";
 import { dropWallets } from "./dropwallets.mjs";
 import { initVaults } from "./vaults.mjs";
+import { initVaults2 } from "./vaults2.mjs";
 
 const RPC = process.env.RPC || "https://rpc.elysium.kinetiq.xyz";
 const PORT = Number(process.env.PORT || 18700);
@@ -36,8 +39,9 @@ const PADS = [
   { address: "0x0595bB44C6f545AB371b475093303DB2377c2711", kind: "v3", abi: V3_PAD_ABI },
   ...(process.env.V4 ? [{ address: getAddress(process.env.V4), kind: "v4", abi: V4_PAD_ABI }] : []),
   ...(process.env.V5 ? [{ address: getAddress(process.env.V5), kind: "v5", abi: V5_PAD_ABI }] : []),
+  ...(process.env.V6 ? [{ address: getAddress(process.env.V6), kind: "v6", abi: V6_PAD_ABI }] : []),
 ];
-const ABI_OF = { v1: PAD_ABI, snowball: SNOW_PAD_ABI, pair: PAIR_PAD_ABI, v3: V3_PAD_ABI, v4: V4_PAD_ABI, v5: V5_PAD_ABI };
+const ABI_OF = { v1: PAD_ABI, snowball: SNOW_PAD_ABI, pair: PAIR_PAD_ABI, v3: V3_PAD_ABI, v4: V4_PAD_ABI, v5: V5_PAD_ABI, v6: V6_PAD_ABI };
 for (const p of JSON.parse(process.env.PADS_EXTRA || "[]")) PADS.push({ address: getAddress(p.address), kind: p.kind, abi: ABI_OF[p.kind] });
 const PAD_SET = new Set(PADS.map((p) => p.address.toLowerCase()));
 
@@ -68,6 +72,7 @@ CREATE TABLE IF NOT EXISTS blocks(n INTEGER PRIMARY KEY, ts INTEGER);`);
 // a profile keeps the creator's signature and the exact message signed, so anyone can check it again
 for (const col of ["sig TEXT", "msg TEXT"]) try { db.exec(`ALTER TABLE profiles ADD COLUMN ${col}`); } catch {}
 const vaults = process.env.PQ_FACTORY ? initVaults({ db, pub, factory: process.env.PQ_FACTORY, canary: process.env.PQ_CANARY || null, start: BigInt(process.env.PQ_START || 0) }) : null;
+const vaults2 = process.env.PQ2_FACTORY ? initVaults2({ db, pub, factory: process.env.PQ2_FACTORY, canary: process.env.PQ_CANARY || null, start: BigInt(process.env.PQ2_START || 0) }) : null;
 const getMeta = (k) => db.prepare("SELECT v FROM meta WHERE k=?").get(k)?.v;
 const setMeta = (k, v) => db.prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, String(v));
 const f18 = (x) => Number(x) / 1e18;
@@ -151,6 +156,9 @@ async function sync() {
         for (const l of swaps) {
           const c = byPool.get(lc(l.address));
           if (!c) continue;
+          // Review 24b L-1: on a vaults-only coin's pool (or one quoted in the new LATCH) the only swap anyone but the pad
+          // can make pays the coins to the pad, which pushes the price for almost nothing. Such a swap is never a trade.
+          if (PAD_SET.has(lc(l.args.recipient)) && !PAD_SET.has(lc(l.args.sender))) continue;
           const a0 = l.args.amount0, a1 = l.args.amount1;
           const [ca, qa] = c.coin0 ? [a0, a1] : [a1, a0]; // coin amount, quote amount (pool's view: + in, − out)
           const sp = Number(l.args.sqrtPriceX96) / 2 ** 96, raw = sp * sp, price = c.coin0 ? raw : raw ? 1 / raw : 0;
@@ -321,7 +329,12 @@ const TF = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 864
 
 async function route(req, url) {
   const p = url.pathname.replace(/^\/api/, "").replace(/\/+$/, "") || "/";
-  if (vaults && (p === "/vaults" || p.startsWith("/vault/"))) return vaults.route(p) ?? [404, { error: "not found" }];
+  if ((vaults || vaults2) && (p === "/vaults" || p.startsWith("/vault/"))) {
+    if (p === "/vaults") return [...(vaults2 ? vaults2.list() : []), ...(vaults ? vaults.route(p) : [])];
+    const v1 = vaults ? vaults.route(p) : undefined;
+    if (v1 !== undefined && !(Array.isArray(v1) && v1[0] === 404)) return v1;
+    return (vaults2 ? vaults2.route(p) : undefined) ?? v1 ?? [404, { error: "not found" }];
+  }
   const usd = await hypeUSD();
   if (p === "/status") return { block: Number(getMeta("block") || 0), head: Number(getMeta("head") || 0), synced: Number(getMeta("synced") || 0), coins: db.prepare("SELECT COUNT(*) n FROM coins").get().n, hypeUsd: usd };
   if (p === "/coins") {
@@ -425,3 +438,4 @@ http.createServer(async (req, res) => {
 await sync();
 setInterval(sync, 4000);
 if (vaults) { await vaults.sync(); setInterval(vaults.sync, 4000); }
+if (vaults2) { await vaults2.sync(); setInterval(vaults2.sync, 4000); }

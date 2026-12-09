@@ -42,6 +42,9 @@ const INIT = parseAbiItem("event Initialize(bytes32 indexed id, address indexed 
 const POOLCREATED = parseAbiItem("event PoolCreated(address indexed token0, address indexed token1, uint24 indexed fee, int24 tickSpacing, address pool)");
 const T_PC = toEventSelector(POOLCREATED);
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+// Review 24b L-1: a swap that pays its coins to the v6 pad without the pad sending it is a push on a pool only the pad
+// may trade (a vaults-only coin's, or one quoted in the new LATCH), never a trade; it is left out of prices and charts.
+const PAD_ONLY = new Set((process.env.V6 || "").split(",").filter((a) => /^0x[0-9a-fA-F]{40}$/.test(a)).map((a) => a.toLowerCase()));
 const T_SW3 = toEventSelector(SW3), T_SW4 = toEventSelector(SW4), T_INIT = toEventSelector(INIT), T_TR = toEventSelector(TRANSFER);
 const ERC20 = parseAbi(["function name() view returns (string)", "function symbol() view returns (string)", "function decimals() view returns (uint8)", "function totalSupply() view returns (uint256)", "function balanceOf(address) view returns (uint256)"]);
 const V3POOL = parseAbi(["function token0() view returns (address)", "function token1() view returns (address)", "function fee() view returns (uint24)", "function factory() view returns (address)"]);
@@ -255,6 +258,7 @@ async function ingest(logs, ts) {
   tx(() => { for (const s of sw) {
     const p = poolByKey.get(s.v === 3 ? lc(s.l.address) : lc(s.a.id));
     if (!p) continue;
+    if (s.v === 3 && PAD_ONLY.has(lc(s.a.recipient)) && !PAD_ONLY.has(lc(s.a.sender))) continue;
     const blk = Number(s.l.blockNumber), t = ts(blk);
     const a0 = Number(s.a.amount0) / 10 ** p.d0, a1 = Number(s.a.amount1) / 10 ** p.d1;
     const sp = Number(s.a.sqrtPriceX96) / 2 ** 96, p10 = sp * sp * 10 ** (p.d0 - p.d1); // token1 per token0
@@ -560,6 +564,8 @@ async function route(req, url) {
   const p = url.pathname.replace(/^\/api\/m/, "").replace(/\/+$/, "") || "/";
   const sp = url.searchParams;
   let m;
+  if (PQ2 && p === "/vaults") return [...PQ2.list(), ...(PQ ? PQ.route(p) : [])];
+  if (PQ2) { const v = PQ2.route(p); if (v !== undefined) return v; } // undefined unless it is a vault v2
   if (PQ) { const v = PQ.route(p); if (v !== undefined) return v; }
   if (p === "/status") {
     const by = Object.fromEntries(CHAINS.map((c) => [c, db.prepare("SELECT COUNT(*) pools, COALESCE(SUM(vol24),0) vol24, SUM(vol24>0) active, SUM(tag='pons') pons, COALESCE(SUM(CASE WHEN tag='pons' THEN vol24 END),0) ponsVol FROM pools WHERE chain=?").get(c)]));
@@ -677,6 +683,8 @@ async function image(u, res) {
 
 // Post-quantum vaults (vaults.mjs): on once PQ_FACTORY is set; PQ_CANARY adds the canary, PQ_START is the factory's deploy block.
 const PQ = isEvm(process.env.PQ_FACTORY) ? (await import("./vaults.mjs")).initVaults({ db, pub, factory: getAddress(process.env.PQ_FACTORY), canary: isEvm(process.env.PQ_CANARY) ? getAddress(process.env.PQ_CANARY) : null, start: BigInt(process.env.PQ_START || 0) }) : null;
+// Vault v2 (vaults2.mjs): on once PQ2_FACTORY is set; PQ2_START is the v2 factory's deploy block.
+const PQ2 = isEvm(process.env.PQ2_FACTORY) ? (await import("./vaults2.mjs")).initVaults2({ db, pub, factory: getAddress(process.env.PQ2_FACTORY), canary: isEvm(process.env.PQ_CANARY) ? getAddress(process.env.PQ_CANARY) : null, start: BigInt(process.env.PQ2_START || 0) }) : null;
 
 const ORIGINS = /^(https:\/\/(scan\.)?latchedpad\.com|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 http.createServer(async (req, res) => {
@@ -713,4 +721,5 @@ if (!process.env.NO_FEEDS) {
   setTimeout(() => every(180_000, refreshFeeds), 120_000);
 }
 if (PQ && !process.env.NO_CHAIN) every(15_000, async function vaults() { await PQ.sync(); });
+if (PQ2 && !process.env.NO_CHAIN) every(15_000, async function vaults2() { await PQ2.sync(); });
 every(3600_000, tiers, false);

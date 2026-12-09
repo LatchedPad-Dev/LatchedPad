@@ -54,7 +54,7 @@ const L = {
   payees: [{ to: me.address, bps: 5000 }, { to: p2.address, bps: 3000 }, { to: p3.address, bps: 2000 }],
   extra: { refBps: 2500, loyaltyBps: 200, loyaltySecs: 600 },
   dropCfg: { bps: 100, root, holdersOf: LATCH, snapshotBlock: await pub.getBlockNumber() },
-  ...(V === 5 ? { pqCommit: keccak256("0x5ec5") } : {}),
+  ...(V === 5 ? { pqCommit: keccak256("0x5ec5"), migrate: { from: "0x0000000000000000000000000000000000000000", bps: 0 } } : {}),
 };
 let r = await send(me, pad, PadAbi, "launch", [L], launchFee);
 const t = events(r, PadAbi, "Launched")[0].args.token;

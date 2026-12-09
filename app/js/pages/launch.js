@@ -1,5 +1,5 @@
 import { chrome, esc, toast } from "../ui.js";
-import { live, padInfo, launch, explain, fmtNum, RULES, FLAGS, ruleLines, WHYPE, LATCH, pairable, pairSymbol, pairSupply, getAddress, wallet, pub } from "../chain.js";
+import { live, padInfo, launch, explain, fmtNum, RULES, FLAGS, ruleLines, WHYPE, LATCH, pairable, pairSymbol, pairSupply, getAddress, wallet, pub, oldCoinInfo, formatUnits, latchV6, isVaultV2 } from "../chain.js";
 import { explorer, SCAN_API, HUB_ADDR } from "../config.js";
 import { checkDrop } from "../dropcheck.js";
 import * as PQ from "../pqvault.js";
@@ -10,6 +10,17 @@ const enc = (types, vals) => encodeAbiParameters(types.map((type) => ({ type }))
 
 await chrome("launch");
 let info = null;
+let latch6 = null; // the new LATCH (the v6 pad's latchV6), once it has launched
+const isVaultsOnly = () => !!info?.v6 && form.elements.holders?.value === "vaults";
+const onV6 = () => !!info?.v6 && (isVaultsOnly() || form.elements.pair?.value === "latch6");
+// v6 controls: the vaults-only note and the migration window (v6 lets the launcher pick 90 to 365 days)
+function v6Ui() {
+  if (!info?.v6) return;
+  document.getElementById("v6-note").hidden = !isVaultsOnly();
+  document.getElementById("mig-days-f").hidden = !onV6();
+  const days = onV6() ? form.elements.migDays.value : "90";
+  for (const id of ["mig-days-t", "mig-days-t2"]) document.getElementById(id).textContent = days;
+}
 const form = document.getElementById("form");
 const $ = (n) => form.elements[n];
 const E = 10n ** 18n;
@@ -141,6 +152,44 @@ function pqCommitOf(text) {
   if (bytes.length !== MLDSA65_PK) return { err: `An ML-DSA-65 public key is ${MLDSA65_PK} bytes; this one is ${bytes.length}.` };
   return { commit: keccak256(bytesToHex(bytes)) };
 }
+// v5's optional migration: the old coin is checked as it's typed (its supply, and whether this wallet created it)
+const migState = { addr: "", info: null, err: "", who: null };
+async function checkMig() {
+  const raw = $("migFrom").value.trim();
+  let addr = "";
+  try { addr = raw ? getAddress(raw) : ""; } catch { addr = ""; }
+  if (addr === migState.addr && migState.who === (wallet.account || null) && (migState.info || migState.err)) return;
+  Object.assign(migState, { addr, info: null, err: "", who: wallet.account || null });
+  if (!addr) { migState.err = raw ? "That isn't a valid address." : ""; return paint(); }
+  paint();
+  try { const i = await oldCoinInfo(addr, wallet.account || null); if (migState.addr === addr) migState.info = i; }
+  catch (e) { if (migState.addr === addr) migState.err = `Couldn't read that coin: ${e.shortMessage || e.message}`; }
+  paint();
+}
+// LatchDropV5.canMigrate's reasons, for an old coin (5: it has no steward; a wrong wallet is checked apart)
+const MIG_WHY = {
+  1: "The old coin isn't connected to the Latch Hub. Connect it on the Connect page first (anyone can, once); it can migrate 7 days later.",
+  2: "The old coin was connected to the Latch Hub less than 7 days ago. It can migrate once it has been connected for 7 days.",
+  3: "The Latch Hub has fewer than six hourly price snapshots of the old coin. Latch's runner takes one an hour; anyone can with the Hub's poke().",
+  4: "The old coin's pool holds under 5 HYPE (the lowest of now and its last six hourly readings). A migration needs at least 5 HYPE in it.",
+  5: "The old coin has no steward on the Latch Hub (it had no creator() or owner() when it was connected), so nobody can launch its migration.",
+  6: "The old coin is already migrating to another coin. It can migrate again once that migration closes.",
+};
+function readMig(out, errs) {
+  const bps = pctBps($("migPct").value), raw = $("migFrom").value.trim();
+  out.migrate = null;
+  if (!bps && !raw) return;
+  if (!bps) return errs.push("Pick a share of the supply to set aside for the old coin's holders, or clear its address.");
+  if (!raw) return errs.push("Enter the old coin's address, or set the migration share to off.");
+  if (migState.err) return errs.push(migState.err);
+  if (!migState.info) return errs.push("Checking the old coin…");
+  if (!migState.info.circulating) return errs.push("The old coin has no circulating supply.");
+  if (migState.info.why == null) return errs.push("Couldn't check the old coin with the migration contract right now.");
+  if (migState.info.why) return errs.push(MIG_WHY[migState.info.why] || `The migration contract refuses this coin (${migState.info.why}).`);
+  if (migState.info.allowed === false) return errs.push(`Only the old coin's steward on the Latch Hub can launch its migration (${migState.info.steward}). Connect that wallet.`);
+  if (bps + (out.dropBps || 0) > 9000) errs.push("The migration and the holder drop together can't pass 90% of the supply.");
+  out.migrate = { from: migState.info.address, bps };
+}
 function readV4(out, errs) {
   if (info?.v5) {
     const p = pqCommitOf($("pqcKey").value);
@@ -184,6 +233,22 @@ function readV4(out, errs) {
     if (r.untilStage && r.untilStage <= r.fromStage) errs.push(`${MODS[r.id].name}: it must switch off after the stage it switches on.`);
   }
   Object.assign(out, { stages, payees, extra, dropBps });
+  if (info?.v5) readMig(out, errs);
+}
+// v6 (LatchPadV6): vaults-only coins and pairs with the new LATCH. The pad checks all of this too; the page says why first.
+function readV6(out, errs, kind) {
+  out.vaultsOnly = isVaultsOnly();
+  out.windowDays = Number(form.elements.migDays.value);
+  const stages = out.stages || [{ feeBps: out.feeBps, rewardsBps: out.rewardsBps }];
+  if (kind === "latch6") {
+    if (!latch6) errs.push("The new LATCH hasn't launched yet.");
+    stages.forEach((s, i) => { if (s.feeBps <= 10) errs.push(`${i ? `Stage ${i + 1}'s fee` : "The trading fee"} must be above 0.1% on a new LATCH pair, so its pool can open.`); });
+    if (!out.vaultsOnly) {
+      if (stages.some((s) => s.rewardsBps)) errs.push("A new LATCH pair that wallets can hold has no holder rewards: set them to 0% in every stage.");
+      if (out.extra?.loyaltyBps) errs.push("A new LATCH pair that wallets can hold has no loyalty fee: set it to off.");
+    }
+  }
+  if (out.vaultsOnly && (out.payees || []).some((p) => p.to === "me")) errs.push("A vaults-only coin's fee seats must be vault v2s. Paste your vault v2's address as wallet 1.");
 }
 function paintV4(d) {
   windowsUi();
@@ -202,8 +267,27 @@ function paintV4(d) {
   if (loy) bits.push(`loyalty +${loy}%`);
   if (dp) bits.push(`drop ${dp}%`);
   if (d.pqCommit) bits.push("PQ key recorded");
+  if (d.migrate) bits.push(`migration ${d.migrate.bps / 100}%`);
   document.getElementById("sh-v4").textContent = bits.join(" · ");
   if (info?.v5) {
+    const mp = Number($("migPct").value), mo = document.getElementById("mig-out"), mi = migState.info;
+    document.getElementById("mig-o").textContent = mp ? `${mp}% of supply` : "off";
+    const lines = [];
+    if (migState.err) lines.push(migState.err);
+    else if (mi) {
+      lines.push(`${mi.name} ($${mi.symbol}): ${fmtNum(Number(formatUnits(mi.circulating, mi.decimals)))} circulating.`);
+      if (mi.connectedAt) lines.push(`On the Latch Hub for ${Math.floor((Date.now() / 1000 - mi.connectedAt) / 86400)} days, ${mi.snaps} of 6 hourly snapshots, ${mi.depth == null ? "?" : fmtNum(Number(mi.depth) / 1e18, 4)} HYPE in its pool (5 needed).`);
+      if (mi.why) lines.push(MIG_WHY[mi.why] || `The migration contract refuses this coin (${mi.why}).`);
+      else lines.push(mi.allowed === true ? "This wallet is its Hub steward and can launch its migration." : mi.allowed === false ? `This wallet isn't its Hub steward (${mi.steward}), so it can't launch its migration.` : "Connect a wallet to check that you're its Hub steward.");
+      if (mp && d.supply) {
+        const per = (Number(d.supply) / 1e18) * (mp / 100) / Number(formatUnits(mi.circulating, mi.decimals));
+        lines.push(`Each $${mi.symbol} swaps for ${+per.toPrecision(6)} $${d.symbol || "NEW"}.`);
+        const left = 1 - (mp + Number($("dropPct").value || 0)) / 100;
+        if (d.virtualQuote && left > 0) lines.push(`This coin opens at a market cap of about ${fmtNum(Number(d.virtualQuote) / 1e18 / left, 4)} ${$("pair").value === "hype" ? "HYPE" : "pair tokens"}. To start near the old coin's price, set the starting depth so this matches its market cap.`);
+      }
+    } else if ($("migFrom").value.trim()) lines.push("Checking the old coin…");
+    mo.textContent = lines.join("\n");
+    mo.className = `mt-1 whitespace-pre-line font-mono text-[0.7rem] ${migState.err || mi?.allowed === false || mi?.why ? "text-red-700" : "text-fg-2"}`;
     const p = pqCommitOf($("pqcKey").value), o = document.getElementById("pqc-out");
     o.textContent = p.err || (p.commit ? `Recorded at launch: ${p.commit}` : "");
     o.className = `mt-1 font-mono text-[0.7rem] break-all ${p.err ? "text-red-700" : "text-fg-2"}`;
@@ -288,6 +372,7 @@ function read() {
       out.virtualQuote = pairState.supply ? (pairState.supply * BigInt($("pdepth").value)) / 10000n : 0n;
       if (out.quote && !out.virtualQuote) errs.push("Couldn't read the pair token's supply yet; try again in a moment.");
     }
+    if (info?.v6) readV6(out, errs, kind);
   }
   return out;
 }
@@ -298,8 +383,11 @@ async function checkPair() {
   const kind = $("pair").value;
   document.getElementById("pair-addr-f").hidden = kind !== "coin";
   document.getElementById("pair-depth-f").hidden = kind === "hype";
+  document.getElementById("pair-latch-note").hidden = kind !== "latch";
+  document.getElementById("pair-latch6-note").hidden = kind !== "latch6";
   document.querySelector('select[name="virtual"]').closest("label").hidden = kind !== "hype";
-  const raw = kind === "latch" ? LATCH : kind === "coin" ? $("pairAddr").value.trim() : "";
+  const fixed = kind === "latch" ? LATCH : kind === "latch6" ? latch6 || "" : null;
+  const raw = fixed != null ? fixed : kind === "coin" ? $("pairAddr").value.trim() : "";
   if (kind === "hype") { Object.assign(pairState, { key: "hype", addr: null, supply: 0n, sym: "HYPE", msg: "" }); return paint(); }
   if (raw === pairState.key) return;
   Object.assign(pairState, { key: raw, addr: null, supply: 0n, sym: "", msg: "" });
@@ -308,9 +396,9 @@ async function checkPair() {
   ok.textContent = "· checking…";
   try {
     const a = getAddress(raw);
-    if (!(await pairable(a))) { pairState.msg = "That can't be a pair: it isn't a Latch coin, or its rules could hold up payments in it (a cap per transfer or per wallet, trading hours, weekdays, a lock-up or whole lots)."; ok.textContent = "· not allowed"; return paint(); }
+    if (kind !== "latch6" && !(await pairable(a, onV6()))) { pairState.msg = "That can't be a pair: it isn't a Latch coin, or its rules could hold up payments in it (a cap per transfer or per wallet, trading hours, weekdays, a lock-up or whole lots)."; ok.textContent = "· not allowed"; return paint(); }
     const [sup, sym] = await Promise.all([pairSupply(a), pairSymbol(a)]);
-    if ($("pair").value === kind && (kind === "latch" ? LATCH : $("pairAddr").value.trim()) === raw) Object.assign(pairState, { addr: a, supply: sup, sym });
+    if ($("pair").value === kind && (fixed != null ? fixed : $("pairAddr").value.trim()) === raw) Object.assign(pairState, { addr: a, supply: sup, sym });
     ok.textContent = `· $${sym} ✓`;
   } catch { pairState.msg = "Couldn't read that token."; ok.textContent = ""; }
   paint();
@@ -384,6 +472,7 @@ function pfConfig(d) {
     stages: (d.stages || []).map((s) => ({ mcap: coins(s.mcap), feeBps: s.feeBps, creatorBps: s.creatorBps, rewardsBps: s.rewardsBps, burnBps: s.burnBps })),
     payees: (d.payees || []).map((p) => ({ to: p.to === "me" ? "creator" : String(p.to || ""), bps: p.bps })),
     extra: d.extra || { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropBps: d.dropBps || 0, pqCommit: !!d.pqCommit,
+    ...(d.migrate ? { migrateBps: d.migrate.bps, migrateFrom: d.migrate.from } : {}),
   };
 }
 const PF_MARK = { fail: ["✕", "text-red-700"], warn: ["!", "text-amber-700"], info: ["i", "text-fg-2"], pass: ["✓", "text-ink"] };
@@ -436,6 +525,9 @@ if (!live()) {
     if (info.v4) { document.getElementById("v4-sec").hidden = false; document.getElementById("sh-v4-row").hidden = false; }
     if (info.v5) {
       document.getElementById("pqc-box").hidden = false;
+      document.getElementById("mig-box").hidden = false;
+      form.addEventListener("input", (e) => { if (e.target.name === "migFrom") checkMig(); });
+      wallet.on?.(() => { migState.addr = null; checkMig(); });
       document.getElementById("drop-note").textContent = "A snapshot of LATCH holders is taken when you sign (wallets and Latch vaults; locked LATCH counts for its owner). Each claims their share from the coin page within 30 days; what's left is burned. The drop is off the curve, so the curve sells the rest.";
     }
     if (info.pair) {
@@ -448,6 +540,13 @@ if (!live()) {
         : "HYPE pairs: the launch fee seeds the coin's Snowball. Other pairs: it goes to Latch. Every coin's Snowball opens its Uniswap pool on the first roll and deepens it after, locked for good. Gas is paid in HYPE.";
       form.addEventListener("change", (e) => { if (["pair", "pairAddr"].includes(e.target.name)) checkPair(); });
       form.addEventListener("input", (e) => { if (e.target.name === "pairAddr") checkPair(); });
+      if (info.v6) {
+        document.getElementById("v6-box").hidden = false;
+        latch6 = await latchV6().catch(() => null);
+        if (latch6) form.querySelector('select[name="pair"] option[value="latch6"]').hidden = false;
+        form.addEventListener("change", (e) => { if (["holders", "pair", "migDays"].includes(e.target.name)) { if (e.target.name === "holders") pairState.key = ""; v6Ui(); checkPair(); } }); // a pair is checked again against the pad the launch goes to
+        v6Ui();
+      }
       checkPair();
     } else if (info.snowball) {
       document.getElementById("split-bb-w").textContent = "rolls into the coin's locked Uniswap pool (Snowball)";
@@ -468,8 +567,16 @@ form.addEventListener("submit", async (e) => {
     if (info?.v4) {
       if (!wallet.account) await wallet.connect();
       d.payees = d.payees.map((p) => ({ ...p, to: p.to === "me" ? wallet.account : p.to }));
+      if (d.vaultsOnly) { // the v6 pad takes only vault v2s from its factory as fee seats
+        for (const [i, p] of d.payees.entries()) if (!(await isVaultV2(p.to))) throw new Error(`Wallet ${i + 1} (${p.to}) isn't a vault v2. A vaults-only coin's fee seats must be vault v2s made with the vault v2 signer.`);
+      }
       d.dropCfg = { bps: 0, root: "0x" + "00".repeat(32), holdersOf: "0x0000000000000000000000000000000000000000", snapshotBlock: 0n };
       if (d.dropBps) { say([["now", "Taking the LATCH holder snapshot"]]); d.dropCfg = await snapshot(d.supply, d.dropBps); say([["done", "Snapshot taken"], ["now", "Confirm in your wallet"]]); }
+      if (d.migrate) { // the wallet may have changed since the check: ask again for the wallet that signs
+        const i = await oldCoinInfo(d.migrate.from, wallet.account);
+        if (i.why) throw new Error(MIG_WHY[i.why] || "The migration contract refuses this coin.");
+        if (i.allowed !== true) throw new Error("This wallet isn't the old coin's steward on the Latch Hub, so the pad would refuse the migration.");
+      }
     }
     const r = await launch({ ...d, launchFee: info?.launchFee ?? 0n });
     say([["done", "Launched on Elysium"], ["done", `<a href="coin.html?c=${r.token}">Open your coin →</a> · <a href="${explorer("tx", r.tx)}" target="_blank" rel="noopener">transaction ↗︎</a>`]]);

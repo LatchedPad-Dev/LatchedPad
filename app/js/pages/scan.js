@@ -456,6 +456,27 @@ const EVENT_T = {
   Locked: () => "Owner wallet locked out",
   LeafUsed: (a) => `Signing key ${a.q} used`,
 };
+// vault v2 (scan/vaults2.mjs): signatures from an HSS key, a hot key, a key that can rotate, watcher freezes
+const SIGNER2 = ["owner wallet", "24 words", "hot key"];
+const EVENT_T2 = {
+  ...EVENT_T,
+  Requested: (a) => `${a.pq ? "Queued by the 24 words" : "Owner wallet asked for"} #${a.id}: ${a.kindName}${a.action ? " (" + a.action + ")" : ""}`,
+  Executed: (a) => (Number(a.id) ? `Queued #${a.id} ran: ${a.kindName}` : `Signed with the ${SIGNER2[a.signer] || "key"}: ${a.kindName} (signature ${a.index})`),
+  Vetoed: (a) => `Vetoed with the 24 words (signature ${a.index}): queued requests cancelled, owner wallet locked out`,
+  Frozen: (a) => `Frozen by watcher ${short(a.payee)} (claim ${a.claim}): queued requests cancelled, owner wallet and hot key stopped`,
+  Unfrozen: () => "Unfrozen with the 24 words",
+  ClaimPaid: (a) => `Freeze claim ${a.claim} paid: ${fmtNum(Number(a.amount) / 1e18, 6)} HYPE`,
+  ClaimDisputed: (a) => `Freeze claim ${a.claim} disputed`,
+  BountyFunded: (a) => `Bounty escrow funded: ${fmtNum(Number(a.amount) / 1e18, 6)} HYPE`,
+  FreezeHash: (a) => (a.live ? "Freeze code added" : "Freeze code removed"),
+  Rotated: () => "Signing key changed",
+  KeyRotated: () => "Signing key changed (factory)",
+  HotSet: (a) => `Hot key set: up to ${fmtNum(Number(a.dailyHype) / 1e18, 4)} HYPE a day, ${Number(a.sellBps) / 100}% of each token a day`,
+  HotCleared: () => "Hot key cleared",
+  LeafBurned: (a) => `Signature ${a.index} retired unused`,
+  Cancelled: (a) => `Queued #${a.id} cancelled`,
+  LeafUsed: (a) => `Signature ${a.index} used`,
+};
 const until = (ts) => { const s = ts - Date.now() / 1000; if (s <= 0) return "ready now"; const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return `in ${d ? `${d}d ` : ""}${h}h ${d ? "" : `${m}m`}`.trim(); };
 async function vaultView(addr) {
   let v;
@@ -465,17 +486,18 @@ async function vaultView(addr) {
   document.title = `Vault ${short(addr)} · LatchScan`;
   $("vt-title").textContent = `Vault ${short(addr)}`;
   $("vt-addr").innerHTML = `<a href="${explorer("address", addr)}" target="_blank" rel="noopener">${esc(addr)}</a>`;
-  $("vt-sum").textContent = v.mode === "LOCKED"
+  const v2 = v.version === 2, ET = v2 ? EVENT_T2 : EVENT_T;
+  $("vt-sum").textContent = (v2 ? `Vault v2${v.committed ? ", COMMITTED: every withdrawal and trade waits 30 days" : ""}${v.frozen ? ". FROZEN by a watcher: only the 24 words can act until they unfreeze it" : ""}${v.hot ? `. A hot key may trade up to ${fmtNum(Number(v.hot.dailyHype) / 1e18, 4)} HYPE a day` : ""}${v.rotated ? ". Its signing key has been changed since it was made" : ""}. ` : "") + (v.mode === "LOCKED"
     ? "Only the 24 words can move funds out of this vault. Each move is signed with a one-time hash-based key."
     : v.ownerActive
       ? `The owner wallet can ask to move funds; each request waits ${v.delayHours} hours, and the 24 words can veto it in that time. The 24 words can also move funds directly.`
-      : "The owner wallet is locked out. Only the 24 words can move funds now.";
+      : "The owner wallet is locked out. Only the 24 words can move funds now.");
   $("vt-mode").textContent = v.mode;
   $("vt-owner").innerHTML = v.owner ? `<a href="${walletLink(getAddress(v.owner))}">${short(v.owner)}</a> · ${v.ownerActive ? "active" : "locked out"}` : "none";
-  $("vt-leaves").textContent = `${v.leavesLeft} of 1024` + (v.sharesKeyWith?.length ? ` (this key also signs for ${v.sharesKeyWith.length} other vault${v.sharesKeyWith.length > 1 ? "s" : ""}: ${v.sharesKeyWith.join(", ")})` : "");
+  $("vt-leaves").textContent = `${v.leavesLeft} of ${v.leavesTotal || 1024}` + (v.sharesKeyWith?.length ? ` (this key also signs for ${v.sharesKeyWith.length} other vault${v.sharesKeyWith.length > 1 ? "s" : ""}: ${v.sharesKeyWith.join(", ")})` : "");
   $("vt-hype").textContent = fmtNum(Number(v.receivedHype) / 1e18, 4);
   $("vt-pending").innerHTML = v.pending.map((p) => `<tr><td>${p.id}</td><td>${esc(p.kind)}${p.action ? `<br><span class="muted">${esc(p.action)}</span>` : ""}</td><td class="r">${until(p.readyAt)}</td><td class="r"><a href="${explorer("tx", p.tx)}" target="_blank" rel="noopener">tx</a></td></tr>`).join("") || `<tr><td colspan="4" class="empty">None.</td></tr>`;
-  $("vt-events").innerHTML = v.events.slice().reverse().filter((e) => e.name !== "LeafUsed").map((e) => `<tr><td>${esc((EVENT_T[e.name] || (() => e.name))(e.args))}</td><td class="r"><a href="${explorer("tx", e.tx)}" target="_blank" rel="noopener">${ago(e.ts)}</a></td></tr>`).join("") || `<tr><td colspan="2" class="empty">Nothing yet.</td></tr>`;
+  $("vt-events").innerHTML = v.events.slice().reverse().filter((e) => e.name !== "LeafUsed").map((e) => `<tr><td>${esc((ET[e.name] || (() => e.name))(e.args))}</td><td class="r"><a href="${explorer("tx", e.tx)}" target="_blank" rel="noopener">${ago(e.ts)}</a></td></tr>`).join("") || `<tr><td colspan="2" class="empty">Nothing yet.</td></tr>`;
   const feed = new URL(`${SCAN_API}/vault/${addr.toLowerCase()}/feed.xml`, location.href).href;
   $("vt-feed").value = feed;
   $("vt-copy").onclick = () => navigator.clipboard.writeText(feed).then(() => toast("Feed address copied"));

@@ -6,7 +6,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
-import { createPublicClient, createWalletClient, createTestClient, http, parseEther, decodeEventLog, BaseError, ContractFunctionRevertedError, keccak256, parseAbi, encodeAbiParameters, concat } from "viem";
+import { createPublicClient, createWalletClient, createTestClient, http, parseEther, decodeEventLog, BaseError, ContractFunctionRevertedError, keccak256, parseAbi, encodeAbiParameters, concat, getContractAddress } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 
@@ -17,7 +17,7 @@ const U = (p) => JSON.parse(fs.readFileSync(`${UNI}/${p}`));
 const Factory = U("v3-core/artifacts/contracts/UniswapV3Factory.sol/UniswapV3Factory.json");
 const PoolArt = U("v3-core/artifacts/contracts/UniswapV3Pool.sol/UniswapV3Pool.json");
 const NPM = U("v3-periphery/artifacts/contracts/NonfungiblePositionManager.sol/NonfungiblePositionManager.json");
-const Token = A("LatchTokenV5"), Core = A("LatchPadV5"), Ext = A("LatchPadV5Ext"), LendV2 = A("LatchLendV2"), WalletsOnlyV5 = A("RuleWalletsOnlyV5"), Drop = A("LatchDrop"), Weth = A("WHYPE9"), Coin = A("MockCoin");
+const Token = A("LatchTokenV5"), Core = A("LatchPadV5"), Ext = A("LatchPadV5Ext"), LendV2 = A("LatchLendV2"), WalletsOnlyV5 = A("RuleWalletsOnlyV5"), Drop = A("LatchDropV5"), OldCoin = A("MockOldCoin"), StewardHub = A("MockStewardHub"), Weth = A("WHYPE9"), Coin = A("MockCoin");
 const RULES = ["RuleFomoBuys", "RuleSellCooldown", "RuleDailySellCap", "RuleAntiBundle", "RuleHolderGated", "RuleBlocklist", "RuleAllowlist", "RuleWalletsOnly", "RuleVenueLock", "RuleNoDust", "RuleRedLight", "RuleLatchOnly"];
 const R = Object.fromEntries(RULES.map((n, i) => [n.replace("Rule", ""), i]));
 const ruleArts = RULES.map((n) => (n === "RuleWalletsOnly" ? WalletsOnlyV5 : A(n)));
@@ -42,7 +42,7 @@ const w = (a) => createWalletClient({ account: a, chain, transport: http(RPC) })
 const E = 10n ** 18n, SUPPLY = 1_000_000_000n * E, M = 1_000_000n * E, DEAD = "0x000000000000000000000000000000000000dEaD", ZERO = "0x0000000000000000000000000000000000000000";
 const LAUNCH_FEE = parseEther("0.1");
 const NOFEE = { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
-let node, pad, weth, latch, factory, npm, drop, rules = [];
+let node, pad, weth, latch, factory, npm, drop, hub, rules = [];
 
 async function send(a, address, abi, functionName, args = [], value) {
   const hash = await w(a).writeContract({ address, abi, functionName, args, value, gas: 15_000_000n, ...NOFEE });
@@ -78,12 +78,13 @@ const enc = (types, vals) => encodeAbiParameters(types.map((t) => ({ type: t }))
 const stage = (mcap, feeBps, creatorBps, rewardsBps, burnBps) => ({ mcap, feeBps, creatorBps, rewardsBps, burnBps });
 const ONE_STAGE = [stage(0n, 100, 3000, 4000, 1000)];
 const noDrop = { bps: 0, root: "0x" + "00".repeat(32), holdersOf: ZERO, snapshotBlock: 0n };
+const noMigrate = { from: ZERO, bps: 0 };
 
 function base(o = {}) {
   return {
     name: "Vee", symbol: "V4", uri: "", supply: SUPPLY, claims: claims(), quote: weth, virtualQuote: 30n * E,
     sniperBps: 0, sniperSecs: 0, rules: [], stages: ONE_STAGE, payees: [{ to: creator.address, bps: 10000 }],
-    extra: { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropCfg: noDrop, pqCommit: "0x" + "00".repeat(32), ...o,
+    extra: { refBps: 0, loyaltyBps: 0, loyaltySecs: 0 }, dropCfg: noDrop, pqCommit: "0x" + "00".repeat(32), migrate: noMigrate, ...o,
   };
 }
 async function launchR(o) { return send(creator, pad, PadAbi, "launch", [base(o)], LAUNCH_FEE); }
@@ -123,12 +124,16 @@ before(async () => {
   factory = await deploy(Factory);
   npm = await deploy(NPM, [factory, weth, deployer.address]);
   for (const art of ruleArts) rules.push(await deploy(art, art === WalletsOnlyV5 ? [VAULT_HASH] : []));
-  drop = await deploy(Drop);
+  hub = await deploy(StewardHub);
+  const n = await pub.getTransactionCount({ address: deployer.address });
+  const padAt = getContractAddress({ from: deployer.address, nonce: BigInt(n + 3) }); // drop, impl, ext, then the pad
+  drop = await deploy({ ...Drop, abi: A("LatchDropV5").abi }, [hub, padAt]); // Drop.abi had its constructor merged away
   const impl = await deploy({ ...Token, abi: A("LatchTokenV5").abi }, [VAULT_HASH, rules[RULES.indexOf("RuleRedLight")]]); // Token.abi had its constructor merged away
   const lp = { manager: weth, fee: 3000, tickSpacing: 60, hooks: ZERO };
   const common = [impl, LAUNCH_FEE, weth, latch, treasury.address, ZERO, ZERO, factory, npm, keccak256(PoolArt.bytecode), lp, drop];
   const ext = await deploy(Ext, common);
   pad = await deploy(Core, [...common, rules, [drop], ext, zapAcct.address]);
+  assert.equal(pad.toLowerCase(), padAt.toLowerCase(), "the pad landed where the drop expects it");
 });
 after(() => { try { process.kill(-node.pid); } catch { node?.kill(); } });
 
@@ -668,4 +673,193 @@ test("INV-13 parity fuzz: a vault and a wallet with the same history get the sam
   }
   console.log(`parity: ${STEPS} steps, ${seen.success} mined and ${seen.reverted} refused twin pairs, ${seen.payouts} payouts with a reward`);
   assert.ok(seen.success > 0 && seen.reverted > 0, "the run exercised both outcomes");
+});
+
+// ── migration (LatchDropV5) ─────────────────────────────────────────────────
+// An old coin: 1,000M minted, 100M burned, so 900M circulate. alice holds 300M, bob 100M. On the (mock) Hub it has been
+// connected 8 days, with six snapshots and 10 HYPE of depth, and `owner` is its steward.
+const DAY = 86400n, RELEASE = 30n * DAY;
+async function oldCoin(owner, feeBps = 0n) {
+  const o = await deploy(OldCoin, [owner, feeBps]);
+  await send(deployer, o, OldCoin.abi, "mint", [owner, 500n * M]);
+  await send(deployer, o, OldCoin.abi, "mint", [DEAD, 100n * M]);
+  await send(deployer, o, OldCoin.abi, "mint", [alice.address, 300n * M]);
+  await send(deployer, o, OldCoin.abi, "mint", [bob.address, 100n * M]);
+  await send(deployer, hub, StewardHub.abi, "setCoin", [o, owner, (await now()) - 8n * DAY, 6, 10n * E]);
+  return o;
+}
+const swapIn = async (a, t, o, amount, minOut = 0n, to = a.address) => {
+  await send(a, o, OldCoin.abi, "approve", [drop, amount]);
+  return send(a, drop, Drop.abi, "migrate", [t, amount, minOut, to]);
+};
+const release = (t, who) => send(keeper, drop, Drop.abi, "release", [t, who]); // anyone can release for a wallet
+const near = (a, b, tol, msg) => assert.ok((a > b ? a - b : b - a) <= tol, `${msg}: ${a} vs ${b}`);
+
+test("migration: set aside at launch at a fixed rate, old coins burned, new coins released over 30 days, the rest burned after 90 days", async () => {
+  const o = await oldCoin(creator.address);
+  const r = await launchR({ migrate: { from: o, bps: 6000 } });
+  const t = events(r, PadAbi, "Launched")[0].args.token;
+  assert.equal(events(r, PadAbi, "MigrationOpened")[0].args.amount, 600n * M);
+  const m = await read(drop, Drop.abi, "migrations", [t]);
+  assert.equal(m[0].toLowerCase(), o.toLowerCase());
+  assert.equal(m[2], 900n * M, "rate base: circulating supply of the old coin at launch");
+  assert.equal(m[7], 500n * M, "what the launcher's wallet held of the old coin at launch is recorded");
+  assert.equal(await bal(t, drop), 600n * M);
+  assert.equal((await curve(t)).tokenReserve <= 400n * M, true, "the set-aside is not on the curve");
+  const mcap = await read(pad, PadAbi, "mcapOf", [t]);
+  assert.ok(mcap > 74n * E && mcap < 76n * E, `opening cap ≈ virtual ÷ (1 − 60%) = 75 HYPE, got ${mcap}`);
+  assert.equal(await read(drop, Drop.abi, "quoteMigrate", [t, 300n * M]), 200n * M);
+  const d0 = await bal(o, DEAD);
+  await swapIn(alice, t, o, 300n * M);
+  assert.equal(await bal(t, alice.address), 0n, "nothing arrives at once");
+  assert.equal((await read(drop, Drop.abi, "vests", [t, alice.address]))[0], 200n * M);
+  assert.equal(await bal(o, alice.address), 0n);
+  assert.equal((await bal(o, DEAD)) - d0, 300n * M, "old coins went to the burn address");
+  await tick(15n * DAY);
+  near(await read(drop, Drop.abi, "releasable", [t, alice.address]), 100n * M, M / 100n, "half after 15 days");
+  await release(t, alice.address);
+  near(await bal(t, alice.address), 100n * M, M / 100n, "released to alice, by anyone");
+  await send(bob, o, OldCoin.abi, "approve", [drop, 100n * M]);
+  await reverts(bob, drop, Drop.abi, "migrate", [t, 100n * M, 70n * M, bob.address], undefined, "NothingIn"); // minOut
+  await swapIn(bob, t, o, 100n * M, 66n * M, carol.address); // to another wallet
+  await tick(RELEASE);
+  await release(t, alice.address);
+  await release(t, carol.address);
+  assert.equal(await bal(t, alice.address), 200n * M, "all of it after 30 days");
+  assert.equal(await bal(t, carol.address), (100n * M * 600n) / 900n);
+  await reverts(keeper, drop, Drop.abi, "release", [t, carol.address], undefined, "NothingIn");
+  await sell(carol, t, M); // migrated coins trade like any others
+  await reverts(keeper, drop, Drop.abi, "sweepMigration", [t], undefined, "StillOpen");
+  await reverts(keeper, drop, Drop.abi, "openMigration", [t, o, 1n, creator.address], undefined, "NotPad");
+  await send(creator, o, OldCoin.abi, "transfer", [dave.address, 30n * M]);
+  await swapIn(dave, t, o, 30n * M); // a late swap: still releasing when the window closes
+  await tick(90n * DAY);
+  await send(creator, o, OldCoin.abi, "approve", [drop, M]);
+  await reverts(creator, drop, Drop.abi, "migrate", [t, M, 0n, creator.address], undefined, "Closed");
+  const left = await read(drop, Drop.abi, "migrationLeft", [t]);
+  const n0 = await bal(t, DEAD);
+  await send(keeper, drop, Drop.abi, "sweepMigration", [t]);
+  assert.equal((await bal(t, DEAD)) - n0, left, "the sweep burns only what nobody swapped for");
+  await release(t, dave.address);
+  assert.equal(await bal(t, dave.address), 20n * M, "coins already swapped are still paid after the sweep");
+  assert.equal(await bal(t, drop), 0n);
+  await reverts(keeper, drop, Drop.abi, "sweepMigration", [t], undefined, "Closed");
+});
+
+test("migration: two swaps to one wallet join, ending at the amount-weighted end; a dust swap barely moves it", async () => {
+  const o = await oldCoin(creator.address);
+  const t = await launch({ migrate: { from: o, bps: 9000 } }); // 900M for 900M: one for one
+  await swapIn(alice, t, o, 150n * M);
+  await tick(15n * DAY);
+  await swapIn(alice, t, o, 150n * M); // pays the first half of the first swap, then joins
+  near(await bal(t, alice.address), 75n * M, M / 100n, "the first swap's released half is paid on the second swap");
+  const v = await read(drop, Drop.abi, "vests", [t, alice.address]);
+  const at = await now();
+  near(v[2] - at, (75n * 15n * DAY + 150n * 30n * DAY) / 225n, 5n, "end = weighted average of 15 and 30 days ahead");
+  await swapIn(bob, t, o, 1n * E, 0n, alice.address); // someone else adds dust
+  const v2 = await read(drop, Drop.abi, "vests", [t, alice.address]);
+  assert.ok(v2[2] - v[2] < 60n, "dust moves alice's end by under a minute");
+  await tick(30n * DAY);
+  await release(t, alice.address);
+  assert.equal(await bal(t, alice.address), 300n * M + 1n * E, "everything swapped is paid in the end");
+});
+
+test("migration: only the old coin's Hub steward can launch it, for a coin 7 days on the Hub with six snapshots and 5 HYPE of depth, one at a time", async () => {
+  const o = await oldCoin(dave.address); // dave is its steward, creator launches
+  const L = (from = o) => [base({ migrate: { from, bps: 5000 } })];
+  const why = (from, who) => read(drop, Drop.abi, "canMigrate", [from, who]);
+  assert.equal(await why(o, creator.address), 5);
+  await reverts(creator, pad, PadAbi, "launch", L(), LAUNCH_FEE, "CantMigrate");
+  const set = async (imported, snaps, depth) => send(deployer, hub, StewardHub.abi, "setCoin", [o, creator.address, imported, snaps, depth]);
+  const t0 = await now();
+  await set(0n, 6, 10n * E);
+  assert.equal(await why(o, creator.address), 1, "not on the Hub");
+  await set(t0 - 6n * DAY, 6, 10n * E);
+  assert.equal(await why(o, creator.address), 2, "on the Hub under 7 days");
+  await set(t0 - 8n * DAY, 5, 10n * E);
+  assert.equal(await why(o, creator.address), 3, "fewer than six snapshots");
+  await set(t0 - 8n * DAY, 6, 5n * E - 1n);
+  assert.equal(await why(o, creator.address), 4, "under 5 HYPE in its pool");
+  await reverts(creator, pad, PadAbi, "launch", L(), LAUNCH_FEE, "CantMigrate");
+  await set(t0 - 8n * DAY, 6, 5n * E);
+  assert.equal(await why(o, creator.address), 0);
+  await send(creator, pad, PadAbi, "launch", L(), LAUNCH_FEE);
+  assert.equal(await why(o, creator.address), 6, "already migrating");
+  await reverts(creator, pad, PadAbi, "launch", L(), LAUNCH_FEE, "CantMigrate");
+  await tick(90n * DAY + 1n);
+  assert.equal(await why(o, creator.address), 0, "free again once that migration has closed");
+  await reverts(creator, pad, PadAbi, "launch", [base({ migrate: { from: alice.address, bps: 5000 } })], LAUNCH_FEE, "BadOldCoin"); // not a contract
+});
+
+test("migration: settings the pad refuses", async () => {
+  const o = await oldCoin(creator.address);
+  const bad = (x) => reverts(creator, pad, PadAbi, "launch", [base(x)], LAUNCH_FEE, "BadDrop");
+  await bad({ migrate: { from: o, bps: 0 } });
+  await bad({ migrate: { from: ZERO, bps: 1000 } });
+  await bad({ migrate: { from: o, bps: 9001 } });
+  const { root } = tree([[alice.address, M], [bob.address, M]]);
+  await bad({ migrate: { from: o, bps: 8600 }, dropCfg: { bps: 500, root, holdersOf: latch, snapshotBlock: 1n } });
+  await send(creator, pad, PadAbi, "launch", [base({ migrate: { from: o, bps: 8500 }, dropCfg: { bps: 500, root, holdersOf: latch, snapshotBlock: 1n } })], LAUNCH_FEE);
+});
+
+test("migration with a holder drop: each pays from its own share", async () => {
+  const o = await oldCoin(creator.address);
+  const list = [[alice.address, 10n * M], [bob.address, 40n * M]];
+  const { root, proof } = tree(list);
+  const t = await launch({ migrate: { from: o, bps: 4500 }, dropCfg: { bps: 500, root, holdersOf: latch, snapshotBlock: 1n } });
+  assert.equal(await bal(t, drop), 500n * M);
+  await send(keeper, drop, Drop.abi, "claim", [t, bob.address, 40n * M, proof(1)]);
+  await swapIn(alice, t, o, 300n * M);
+  await tick(RELEASE + 1n);
+  await release(t, alice.address);
+  assert.equal(await bal(t, alice.address), 150n * M);
+  const n0 = await bal(t, DEAD);
+  await send(keeper, drop, Drop.abi, "sweep", [t]); // the drop's leftover only
+  assert.equal((await bal(t, DEAD)) - n0, 10n * M);
+  assert.equal(await read(drop, Drop.abi, "migrationLeft", [t]), 300n * M);
+  await swapIn(bob, t, o, 100n * M); // the migration is still open and still funded
+  await tick(RELEASE);
+  await release(t, bob.address);
+  assert.equal(await bal(t, bob.address), 40n * M + 50n * M);
+});
+
+test("migration releases pass a lock-up, an opening time, a wallet cap and the venue lock; the rules bind the coins after", async () => {
+  const o = await oldCoin(creator.address);
+  const nowS = await now();
+  const c = claims({ flags: 32 | 4 | 2, unlockTs: nowS + 30n * 86400n, openTs: nowS + 10n * 86400n, capStart: 10n * M, capEnd: 10n * M });
+  const t = await launch({ claims: c, rules: [{ id: R.VenueLock, params: "0x", fromStage: 0, untilStage: 0 }], migrate: { from: o, bps: 6000 } });
+  await swapIn(alice, t, o, 300n * M);
+  await tick(5n * DAY);
+  await release(t, alice.address); // about 33M: over three times the wallet cap, before opening, during the lock-up
+  assert.ok((await bal(t, alice.address)) > 30n * M);
+  await reverts(alice, t, Token.abi, "transfer", [bob.address, M], undefined, "NotOpenYet");
+});
+
+test("migration: a fee-taking old coin pays on what reached the burn address, a coin that adds to the burn address pays on what left the sender, a supply that grew runs out first-come", async () => {
+  const f = await oldCoin(creator.address, 200n); // 2% fee on each transfer (the mints skip it)
+  const t = await launch({ migrate: { from: f, bps: 6000 } });
+  await swapIn(alice, t, f, 300n * M);
+  assert.equal((await read(drop, Drop.abi, "vests", [t, alice.address]))[0], (294n * M * 600n) / 900n);
+  const g = await oldCoin(creator.address);
+  const tg = await launch({ migrate: { from: g, bps: 6000 } });
+  await send(deployer, g, OldCoin.abi, "setDeadBonus", [1000n]); // each transfer also mints 10% more to the burn address
+  await swapIn(alice, tg, g, 300n * M);
+  assert.equal((await read(drop, Drop.abi, "vests", [tg, alice.address]))[0], 200n * M, "paid on the 300M that left alice, not the 330M that arrived");
+  const o = await oldCoin(creator.address);
+  const t2 = await launch({ migrate: { from: o, bps: 6000 } });
+  await send(deployer, o, OldCoin.abi, "mint", [carol.address, 900n * M]); // the old supply doubles after launch
+  await send(creator, o, OldCoin.abi, "transfer", [carol.address, 500n * M]);
+  await swapIn(carol, t2, o, 900n * M); // 600M new: the whole set-aside
+  await send(alice, o, OldCoin.abi, "approve", [drop, 300n * M]);
+  await reverts(alice, drop, Drop.abi, "migrate", [t2, 300n * M, 0n, alice.address], undefined, "Overdrawn");
+});
+
+test("audits/24 H-1: a contract posing as both pad and coin can't open a migration or a drop on the drop; the steward's launch still works", async () => {
+  const Fake = A("MockFakePadCoin");
+  const o = await oldCoin(creator.address);
+  const fake = await deploy(Fake), FA = [...Fake.abi, ...Drop.abi.filter((e) => e.type === "error")];
+  await reverts(keeper, fake, FA, "attackV5", [drop, o, creator.address], undefined, "NotPad");
+  await reverts(keeper, fake, FA, "attackOpen", [drop], undefined, "NotPad");
+  assert.equal(await read(drop, Drop.abi, "canMigrate", [o, creator.address]), 0);
+  assert.equal((await read(drop, Drop.abi, "pad")).toLowerCase(), pad.toLowerCase());
 });

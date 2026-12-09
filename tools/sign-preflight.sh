@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Sign a preflight report for a creator (the signed config review every hackathon entrant gets).
-#   bash tools/sign-preflight.sh <report.json> ["reviewer note"]
+#   bash tools/sign-preflight.sh <report.json> ["reviewer note"] [coin address]
+# With a coin address (once the coin has launched) the signature covers that coin too: check on its coin page first
+# that it launched with this setup. The preflight page then checks the coin's name, symbol, supply and launcher.
 # 1. web-host recomputes the report from its config with the same app/js/preflight.js the site runs, so a signed report
 #    always matches the checks, whatever was sent in.
 # 2. ops-host signs it with the release keys under the domain latchedpad/preflight/v1 (never the release domain).
@@ -9,12 +11,13 @@
 #    it at latchedpad.com/preflight.html?r=<id>, where anyone can check both signatures in their browser.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-IN="${1:?usage: sign-preflight.sh <report.json> [note]}"; NOTE="${2:-}"
+IN="${1:?usage: sign-preflight.sh <report.json> [note] [coin]}"; NOTE="${2:-}"; COIN="${3:-}"
+[ -z "$COIN" ] || [[ $COIN =~ ^0x[0-9a-fA-F]{40}$ ]] || { echo "the coin must be an address"; exit 1; }
 SSH="ssh"; ssh -o ConnectTimeout=8 -o BatchMode=yes web-host true 2>/dev/null || SSH="ssh -J ops-host"
 W=/srv/latch-preflight
 tar -czf - -C app js/preflight.js js/sim/engine.js -C ../tools preflight.mjs \
   | $SSH web-host "rm -rf $W && mkdir -p $W && tar --no-same-owner -xzf - -C $W && echo '{\"type\":\"module\"}' > $W/package.json"
-BODY=$($SSH web-host "cd $W && node preflight.mjs body $(printf %q "$NOTE")" < "$IN")
+BODY=$($SSH web-host "cd $W && node preflight.mjs body $(printf %q "$NOTE") $COIN" < "$IN")
 SIGNED=$(printf '%s' "$BODY" | ssh ops-host "cd /srv/latch-release && node release.mjs sign-doc /srv/latch-release-keys latchedpad/preflight/v1")
 mkdir -p app/preflight
 printf '%s' "$SIGNED" | python -c '

@@ -106,6 +106,7 @@ async function refresh() {
   $("ab-steward").textContent = c.steward === zeroAddress ? "none" : short(c.steward);
   $("ab-pool").textContent = c.kind === 1 ? `Uniswap v3 ${short(c.pool)}` : "Montra · Uniswap v4";
   $("ab-when").textContent = ago(Number(c.imported));
+  poolNote(c).catch(() => {});
   lockQuote(); redeemQuote();
   await Promise.all([paintMine(), paintMarket(), paintAlliance(), paintLend(), paintSteward()]).catch((e) => console.warn(e));
 }
@@ -139,13 +140,13 @@ async function paintMine() {
       <div class="quote" style="margin:8px 0">
         <div><span>Rewards waiting</span><b>${hype(p.earned, 6)}</b></div>
         <div><span>Owed to lenders · to the floor</span><b>${hype(p.owesLenders, 6)} · ${hype(p.owesFloor, 6)}</b></div>
-        <div><span>Can borrow · floor · lenders</span><b>${hype(p.canFloor, 6)} · ${hype(p.canLenders, 6)}</b></div>
+        <div><span>Can borrow from the floor</span><b>${hype(p.canFloor, 6)}</b></div>
         ${p.listPrice ? `<div><span>Listed at</span><b>${hype(p.listPrice)}</b></div>` : ""}
         ${p.auction ? `<div><span>In liquidation auction</span><b>${hype(p.auction.price)} now</b></div>` : ""}
       </div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <button class="btn ghost" data-a="claim">Claim</button>
-        <button class="btn ghost" data-a="borrow" ${p.canFloor + p.canLenders === 0n ? "disabled" : ""}>Borrow max</button>
+        <button class="btn ghost" data-a="borrow" ${p.canFloor === 0n ? "disabled" : ""}>Borrow max</button>
         <button class="btn ghost" data-a="repay" ${p.owesLenders + p.owesFloor === 0n ? "disabled" : ""}>Repay all</button>
         ${p.listPrice ? `<button class="btn ghost" data-a="unlist">Unlist</button>` : `<button class="btn ghost" data-a="list" ${p.auction ? "disabled" : ""}>List for sale</button>`}
         <button class="btn ghost" data-a="withdraw" ${ended ? "" : "disabled"}>Withdraw</button>
@@ -157,7 +158,7 @@ async function paintMine() {
     row.addEventListener("click", (ev) => {
       const a = ev.target.dataset?.a; if (!a) return;
       if (a === "claim") act(ev.target, () => hub.claim(p.id), "Rewards claimed");
-      if (a === "borrow") act(ev.target, () => hub.borrow(p.id, (p.canFloor * 999n) / 1000n, (p.canLenders * 999n) / 1000n), "Borrowed");
+      if (a === "borrow") act(ev.target, () => hub.borrow(p.id, (p.canFloor * 999n) / 1000n, 0n), "Borrowed");
       if (a === "repay") act(ev.target, () => hub.repay(p.id, p.owesLenders + p.owesFloor + (p.owesLenders / 100n) + 1n), "Repaid");
       if (a === "withdraw") act(ev.target, () => hub.withdraw(p.id), "Withdrawn");
       if (a === "unlist") act(ev.target, () => hub.unlist(p.id), "Listing removed");
@@ -227,6 +228,17 @@ async function paintLend() {
   $("lp-wd").onclick = (ev) => act(ev.target, () => hub.lendWithdraw(T, l.shares), "Withdrawn");
 }
 
+// Anyone can connect a token first and choose its pool (the Hub can't change that), so say when a deeper HYPE pool
+// exists than the one the token was connected with: its prices, buybacks and depth come from that pool.
+let _pools;
+async function poolNote(c) {
+  _pools ||= await hub.findPools(T);
+  const v3 = _pools.filter((p) => p.kind === "v3"), best = v3[0];
+  const cur = c.kind === 1 ? v3.find((p) => p.pool.toLowerCase() === c.pool.toLowerCase()) : null;
+  const thin = best && cur && best.pool !== cur.pool && best.depth > cur.depth * 2n;
+  $("ab-pool-note").textContent = !thin ? "" : `This token was connected with a pool holding ${hype(cur.depth)}, and a deeper one holds ${hype(best.depth)} (${best.label}). Anyone can connect a token first and choose its pool, and the Hub's prices, buybacks and depth come from that pool. ${c.steward === zeroAddress ? "This token has no steward, so it keeps this pool." : "Its steward can move it to the deeper pool a week after it was connected."}`;
+}
+
 async function paintSteward() {
   const mine = wallet.account && V.coin.steward.toLowerCase() === wallet.account.toLowerCase();
   $("st-box").hidden = !mine;
@@ -275,11 +287,11 @@ async function token() {
     act(ev.target, () => hub.deposit(T, SPLIT.map((_, i) => Number($(`dp-s${i}`).value) * 100), v), "Sent to the vault");
   });
   $("bb-go").addEventListener("click", (ev) => act(ev.target, () => hub.runBuyback(T), "Buyback ran"));
-  $("lp-dep").addEventListener("click", (ev) => {
-    const v = units($("lp-amt").value);
-    if (!v) return toast("Enter how much HYPE to lend.", true);
-    act(ev.target, () => hub.lendDeposit(T, v), "Lent");
-  });
+  // Lending is closed on this site: the Hub judges lender loans with hourly snapshots of the pool's price, and a
+  // snapshot can be pushed 10% an hour by a swap in the same transaction, so a few hours of that can liquidate a
+  // healthy loan. Floor loans can't be liquidated and stay open. Withdrawing stays open. (Red-flag review, 2026-12-08.)
+  $("lp-dep").disabled = true;
+  $("lp-amt").disabled = true;
   wallet.on(() => refresh().catch(() => {}));
   await refresh();
   setInterval(() => refresh().catch(() => {}), 30_000);

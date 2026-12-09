@@ -1,0 +1,13 @@
+{
+  "_": "The new LATCH's launch on the v6 pad (scripts/latch-v6.mjs). The operator's choices; every field is checked by the script and the pad.",
+  "name": "Latch",
+  "symbol": "LATCH",
+  "uri": "",
+  "supplyWhole": 1000000000,
+  "vaultsOnly": true,
+  "migrateBps": 9000,
+  "windowDays": 180,
+  "feeVault": "",
+  "stages": [{ "mcapHype": 0, "feeBps": 100, "creatorBps": 3000, "rewardsBps": 3000, "burnBps": 2000 }],
+  "virtualQuoteHype": null
+}

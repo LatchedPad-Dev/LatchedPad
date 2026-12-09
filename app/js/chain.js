@@ -3,8 +3,9 @@ import { createPublicClient, createWalletClient, http, custom, parseEther, forma
 import { PAD_ABI, TOKEN_ABI, SNOW_PAD_ABI, PAIR_PAD_ABI, PAIR_TOKEN_ABI } from "./abi.js";
 import { V3_PAD_ABI, V3_ZAP_ABI, V3_TOKEN_ABI, RULE_NAMES } from "./v3-abi.js";
 import { V4_PAD_ABI, V4_TOKEN_ABI, V4_DROP_ABI } from "./v4-abi.js";
-import { V5_PAD_ABI } from "./v5-abi.js";
-import { CHAIN, PAD_ADDRESS, FROM_BLOCK, IMPL, EXPECT, TEST, SNOW_PAD, PAIR_PAD, V3_PAD, V3_ZAP, V3_EARLIER, V4_PAD, V4_ZAP, V4_DROP, V4_BLOCK, V5_PAD, V5_ZAP, V5_DROP, V5_BLOCK, WHYPE_ADDR, LATCH_ADDR } from "./config.js";
+import { V5_PAD_ABI, V5_DROP_ABI } from "./v5-abi.js";
+import { V6_PAD_ABI, V6_DROP_ABI, V6_TOKEN_ABI, V6_ZAP_ABI, VAULT2_FACTORY_ABI } from "./v6-abi.js";
+import { CHAIN, PAD_ADDRESS, FROM_BLOCK, IMPL, EXPECT, TEST, SNOW_PAD, PAIR_PAD, V3_PAD, V3_ZAP, V3_EARLIER, V4_PAD, V4_ZAP, V4_DROP, V4_BLOCK, V5_PAD, V5_ZAP, V5_DROP, V5_BLOCK, V6_PAD, V6_ZAP, V6_DROP, V6_BLOCK, WHYPE_ADDR, LATCH_ADDR } from "./config.js";
 
 export { parseEther, formatEther, formatUnits, getAddress, zeroAddress };
 // Elysium's public RPC rate-limits JSON-RPC batches, so parallel reads are folded into one Multicall3
@@ -95,11 +96,11 @@ export function detect() {
 export const live = () => DEPLOYED;
 export const padAddress = () => PAD_ADDRESS;
 // The Snowball pad (v2 step 1) and the pair pad (v2 step 2) sit beside v1. New launches go to the newest one deployed.
-let SNOW = false, PAIR = false, V3 = false, V4 = false, V5 = false, snowDetecting = null;
+let SNOW = false, PAIR = false, V3 = false, V4 = false, V5 = false, V6 = false, snowDetecting = null;
 const hasCode = (a) => pub.getCode({ address: a }).then((c) => !!c && c !== "0x").catch(() => false);
 export function detectSnowball() {
   snowDetecting ||= (async () => {
-    [SNOW, PAIR, V3, V4, V5] = await Promise.all([SNOW_PAD ? hasCode(SNOW_PAD) : false, PAIR_PAD ? hasCode(PAIR_PAD) : false, V3_PAD ? hasCode(V3_PAD) : false, V4_PAD ? hasCode(V4_PAD) : false, V5_PAD ? hasCode(V5_PAD) : false]);
+    [SNOW, PAIR, V3, V4, V5, V6] = await Promise.all([SNOW_PAD ? hasCode(SNOW_PAD) : false, PAIR_PAD ? hasCode(PAIR_PAD) : false, V3_PAD ? hasCode(V3_PAD) : false, V4_PAD ? hasCode(V4_PAD) : false, V5_PAD ? hasCode(V5_PAD) : false, V6_PAD ? hasCode(V6_PAD) : false]);
     return SNOW;
   })();
   return snowDetecting;
@@ -116,11 +117,17 @@ const P3_EARLIER = V3_EARLIER.map((o) => ({ address: o.pad, abi: V3_PAD_ABI, sno
 const P4 = V4_PAD ? { address: V4_PAD, abi: V4_PAD_ABI, snow: true, pair: true, v3: true, v4: true, zap: V4_ZAP, drop: V4_DROP, block: V4_BLOCK } : null;
 // the v5 launcher: v4's features, a Latch vault counted as a wallet, Latch's 0.1% to Latch's vault; its own zap and drop
 const P5 = V5_PAD ? { address: V5_PAD, abi: V5_PAD_ABI, snow: true, pair: true, v3: true, v4: true, v5: true, zap: V5_ZAP, drop: V5_DROP, block: V5_BLOCK } : null;
-const livePads = () => [V1, ...(SB && SNOW ? [SB] : []), ...(PR && PAIR ? [PR] : []), ...P3_EARLIER, ...(P3 && V3 ? [P3] : []), ...(P4 && V4 ? [P4] : []), ...(P5 && V5 ? [P5] : [])];
+// the v6 launcher: v5's features, vaults-only coins, vault v2 fee seats, a chosen migration window, pairs with the new
+// LATCH; its own drop and zap (LatchZapV6, a different interface from the v3 to v5 zaps)
+const P6 = V6_PAD ? { address: V6_PAD, abi: V6_PAD_ABI, snow: true, pair: true, v3: true, v4: true, v5: true, v6: true, zap: V6_ZAP, drop: V6_DROP, block: V6_BLOCK } : null;
+const livePads = () => [V1, ...(SB && SNOW ? [SB] : []), ...(PR && PAIR ? [PR] : []), ...P3_EARLIER, ...(P3 && V3 ? [P3] : []), ...(P4 && V4 ? [P4] : []), ...(P5 && V5 ? [P5] : []), ...(P6 && V6 ? [P6] : [])];
 const newestPad = () => (P5 && V5 ? P5 : P4 && V4 ? P4 : P3 && V3 ? P3 : PR && PAIR ? PR : SB && SNOW ? SB : V1);
 export const v3Live = () => V3;
 export const v4Live = () => V4;
 export const v5Live = () => V5;
+export const v6Live = () => V6;
+/** The v6 pad, for vaults-only launches (null until it is live). */
+export const v6Pad = () => (P6 && V6 ? P6 : null);
 const pads = new Map(); // coin -> the pad it was launched on
 /** Which pad a coin belongs to (v1 or Snowball); refuses anything neither launched. */
 async function padFor(token) {
@@ -218,7 +225,7 @@ export async function padInfo() {
   const pd = newestPad();
   if (pd.pair) {
     const [launchFee, count] = await Promise.all(["launchFee", "tokenCount"].map((f) => PX(pd, f)));
-    return { pair: true, v3: !!pd.v3, v4: !!pd.v4, v5: !!pd.v5, snowball: true, launchFee, count: Number(count), feeBps: 100, maxCreatorShareBps: 10000 };
+    return { pair: true, v3: !!pd.v3, v4: !!pd.v4, v5: !!pd.v5, v6: !!v6Pad(), snowball: true, launchFee, count: Number(count), feeBps: 100, maxCreatorShareBps: 10000 };
   }
   const [feeBps, maxCreatorShareBps, launchFee, minVirtual, maxVirtual, count] = await Promise.all(
     ["feeBps", "maxCreatorShareBps", "launchFee", "minVirtualHype", "maxVirtualHype", "tokenCount"].map((f) => PX(pd, f)));
@@ -227,6 +234,8 @@ export async function padInfo() {
 export const WHYPE = WHYPE_ADDR, LATCH = LATCH_ADDR;
 export const ERC20_ABI = [
   { type: "function", name: "symbol", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+  { type: "function", name: "name", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+  { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
   { type: "function", name: "totalSupply", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] },
   { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
   { type: "function", name: "allowance", stateMutability: "view", inputs: [{ type: "address" }, { type: "address" }], outputs: [{ type: "uint256" }] },
@@ -243,7 +252,7 @@ export async function pairSymbol(q) {
 export const pairSupply = (q) => pub.readContract({ address: q, abi: ERC20_ABI, functionName: "totalSupply" });
 export const pairBalance = (q, who) => (q.toLowerCase() === WHYPE.toLowerCase() ? pub.getBalance({ address: who }) : pub.readContract({ address: q, abi: ERC20_ABI, functionName: "balanceOf", args: [who] }));
 /** Whether the pair pad accepts `q` as a pair. */
-export const pairable = async (q) => { await detectSnowball(); const pd = P5 && V5 ? P5 : P4 && V4 ? P4 : P3 && V3 ? P3 : PR; return pd ? PX(pd, "pairable", [q]) : false; };
+export const pairable = async (q, onV6 = false) => { await detectSnowball(); const pd = onV6 && P6 && V6 ? P6 : P5 && V5 ? P5 : P4 && V4 ? P4 : P3 && V3 ? P3 : PR; return pd ? PX(pd, "pairable", [q]) : false; };
 
 // buybackPool / lastBuybackTime hold the coin's pot and its last run on either pad (a v1 buyback, a Snowball roll)
 function curveOf(c, snow, pair) {
@@ -258,18 +267,20 @@ function curveOfV4(c, st) {
 }
 /** A v4 coin's stages, payees, referral and loyalty settings, holder drop and its rules' stage windows. */
 async function v4Extras(pd, address) {
-  const [stages, payees, extra, windows, hold, drop] = await Promise.all([
+  const [stages, payees, extra, windows, hold, drop, mig] = await Promise.all([
     PX(pd, "stagesOf", [address]), PX(pd, "payeesOf", [address]), PX(pd, "extras", [address]),
     pub.readContract({ address, abi: V4_TOKEN_ABI, functionName: "ruleWindows" }).catch(() => []), PX(pd, "STAGE_HOLD").then(Number).catch(() => 600),
     pd.drop ? pub.readContract({ address: pd.drop, abi: V4_DROP_ABI, functionName: "drops", args: [address] }).catch(() => null) : null,
+    pd.v5 && pd.drop ? pub.readContract({ address: pd.drop, abi: pd.v6 ? V6_DROP_ABI : V5_DROP_ABI, functionName: "migrations", args: [address] }).catch(() => null) : null,
   ]);
   const [refBps, loyaltyBps, loyaltySecs] = Array.isArray(extra) ? extra : [extra.refBps, extra.loyaltyBps, extra.loyaltySecs];
   const d = drop && drop[0] !== "0x" + "00".repeat(32) ? { root: drop[0], amount: drop[1], claimed: drop[2], deadline: Number(drop[3]), swept: drop[4] } : null;
+  const m = mig && mig[0] !== zeroAddress ? { from: mig[0], amount: mig[1], oldSupply: mig[2], paid: mig[3], taken: mig[4], deadline: Number(mig[5]), swept: mig[6], creatorHeld: mig[7] } : null;
   return {
     stages: stages.map((s) => ({ mcap: s.mcap, feeBps: Number(s.feeBps), creatorBps: Number(s.creatorBps), rewardsBps: Number(s.rewardsBps), burnBps: Number(s.burnBps) })),
     payees: payees.map((p) => ({ to: p.to, bps: Number(p.bps) })),
     refBps: Number(refBps), loyaltyBps: Number(loyaltyBps), loyaltySecs: Number(loyaltySecs),
-    windows: windows.map((w) => ({ from: Number(w) >> 8, until: Number(w) & 255 })), stageHold: hold, drop: d,
+    windows: windows.map((w) => ({ from: Number(w) >> 8, until: Number(w) & 255 })), stageHold: hold, drop: d, migration: m,
   };
 }
 const POOL_ABI = [{ type: "function", name: "pool", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }];
@@ -297,7 +308,8 @@ export async function loadCoin(address) {
   // supply shrinks as buybacks burn; "sold" is what holders have, of everything ever minted
   const minted = supply + cv.burned;
   const unit = pd.pair ? await pairSymbol(cv.quote) : "HYPE";
-  return { pad: pd.address, snowball: pd.snow, pair: !!pd.pair, v3: !!pd.v3, v4: !!pd.v4, v5: !!pd.v5, drop: pd.drop || null, ...(x4 ? { v4x: x4 } : {}), zap: pd.zap || null, modules, quote: cv.quote || null, unit, address, name, symbol, supply, claims, venues, creator, launched: Number(launched), uri, curve: cv, priceE18: price, mcapE18: (price * supply) / 10n ** 18n, sold: Number(((supply - cv.tokenReserve) * 10000n) / minted) / 100, burnedPct: Number((cv.burned * 10000n) / minted) / 100 };
+  const vaultsOnly = pd.v6 ? (Number(claims.flags ?? claims[0] ?? 0) & VAULTS_ONLY) !== 0 : false;
+  return { pad: pd.address, snowball: pd.snow, pair: !!pd.pair, v3: !!pd.v3, v4: !!pd.v4, v5: !!pd.v5, v6: !!pd.v6, vaultsOnly, drop: pd.drop || null, ...(x4 ? { v4x: x4 } : {}), zap: pd.zap || null, modules, quote: cv.quote || null, unit, address, name, symbol, supply, claims, venues, creator, launched: Number(launched), uri, curve: cv, priceE18: price, mcapE18: (price * supply) / 10n ** 18n, sold: Number(((supply - cv.tokenReserve - (x4?.migration?.amount ?? 0n)) * 10000n) / minted) / 100, burnedPct: Number((cv.burned * 10000n) / minted) / 100 };
 }
 /** Coins launched on every Latch pad (v1, Snowball, pairing, each v3 launcher). */
 export async function coinCount() {
@@ -360,11 +372,17 @@ export const creatorFeesOwed = async (who, token) => {
 export const buybackQuote = async (token) => { const pd = await padFor(token); return PX(pd, pd.snow ? "rollQuote" : "buybackQuote", [token]); };
 
 // ── writes ──────────────────────────────────────────────────────────────────
-export async function launch({ name, symbol, uri, supply, claims, virtualHype, creatorShareBps, launchFee, quote, virtualQuote, feeBps, creatorBps, rewardsBps, burnBps = 0, sniperBps = 0, sniperSecs = 0, rules = [], stages, payees, extra, dropCfg, pqCommit = null }) {
+export async function launch({ name, symbol, uri, supply, claims, virtualHype, creatorShareBps, launchFee, quote, virtualQuote, feeBps, creatorBps, rewardsBps, burnBps = 0, sniperBps = 0, sniperSecs = 0, rules = [], stages, payees, extra, dropCfg, pqCommit = null, migrate = null, vaultsOnly = false, windowDays = 90 }) {
   await detectSnowball();
-  const pd = newestPad();
+  // vaults-only coins and pairs with the new LATCH launch on v6; everything else on the newest pad below it
+  const l6 = quote ? await latchV6() : null;
+  const onV6 = vaultsOnly || (!!l6 && quote.toLowerCase() === l6.toLowerCase());
+  const pd = onV6 ? v6Pad() : newestPad();
+  if (!pd) throw new Error("Vaults-only launches open once the v6 launcher is live.");
+  if (vaultsOnly) claims = { ...claims, flags: Number(claims.flags) | VAULTS_ONLY };
+  const mig = migrate || { from: zeroAddress, bps: 0 };
   const r = pd.v4
-    ? await send(pd.address, pd.abi, "launch", [{ name, symbol, uri: uri || "", supply, claims, quote, virtualQuote, sniperBps, sniperSecs, rules, stages, payees, extra, dropCfg, ...(pd.v5 ? { pqCommit: pqCommit || "0x" + "00".repeat(32) } : {}) }], launchFee, { gasMargin: true })
+    ? await send(pd.address, pd.abi, "launch", [{ name, symbol, uri: uri || "", supply, claims, quote, virtualQuote, sniperBps, sniperSecs, rules, stages, payees, extra, dropCfg, ...(pd.v5 ? { pqCommit: pqCommit || "0x" + "00".repeat(32), migrate: pd.v6 ? { from: mig.from, bps: mig.bps, windowDays: mig.bps ? windowDays : 0 } : mig } : {}) }], launchFee, { gasMargin: true })
     : pd.v3
     ? await send(pd.address, pd.abi, "launch", [{ name, symbol, uri: uri || "", supply, claims, quote, virtualQuote, feeBps, creatorBps, rewardsBps, burnBps, sniperBps, sniperSecs, rules }], launchFee, { gasMargin: true })
     : pd.pair
@@ -408,7 +426,53 @@ export const buy = async (token, out, maxTotal, onStep = () => {}) => {
 // Buy a LATCH-paired v3 coin with plain HYPE: LatchZap swaps the HYPE for LATCH on LATCH's Montra pool and buys the
 // coin on its curve for the signer, in one transaction. Every rule of the coin still applies.
 // Each v3 launcher has its own zap (coin.zap).
-export const zapReady = (coin) => !!coin?.zap && !!coin?.v3 && coin.quote?.toLowerCase() === LATCH_ADDR.toLowerCase();
+export const zapReady = (coin) => !!coin?.zap && !!coin?.v3 && !coin.v6 && coin.quote?.toLowerCase() === LATCH_ADDR.toLowerCase();
+
+// ── v6: coins paired with the new LATCH (vaults-only) ──────────────────────
+// Vaults trade them directly. Wallets can't hold the new LATCH, so they buy and sell through LatchZapV6: HYPE buys exactly
+// the LATCH the coin's price needs, which buys the coin; a sale is the wallet's own (its loyalty fee) and pays HYPE.
+let _latch6;
+/** Whether `a` is a vault v2 made by the factory v6 uses (the only fee seats a vaults-only coin accepts). */
+let _vf2;
+export async function isVaultV2(a) {
+  if (!V6_DROP) return false;
+  _vf2 ||= await pub.readContract({ address: V6_DROP, abi: V6_DROP_ABI, functionName: "vaultFactory" });
+  return pub.readContract({ address: _vf2, abi: VAULT2_FACTORY_ABI, functionName: "isVault", args: [a] });
+}
+/** The new LATCH on the v6 pad (its latchV6), or null before it launches. */
+export async function latchV6() {
+  if (!V6_PAD) return null;
+  if (_latch6) return _latch6;
+  const a = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "latchV6" });
+  return a === zeroAddress ? null : (_latch6 = a);
+}
+export const zap6Ready = async (coin) => !!coin?.v6 && !!coin.zap && !!coin.quote && coin.quote.toLowerCase() === ((await latchV6()) || "").toLowerCase();
+/** The HYPE `tokensOut` coins cost through the v6 zap right now: the LATCH they need, bought on LATCH's curve. */
+export async function zap6Cost(coin, tokensOut) {
+  const L6 = await latchV6();
+  const [cost, fee] = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "quoteBuy", args: [coin.address, tokensOut] });
+  const [lc, lf] = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "quoteBuy", args: [L6, cost + fee] });
+  return lc + lf;
+}
+/** Buy exactly `tokensOut` coins through the v6 zap, paying at most `maxHype` (the rest comes back). */
+export const zap6Buy = async (token, tokensOut, maxHype) => send(V6_ZAP, V6_ZAP_ABI, "buy", [token, tokensOut, await deadline(), referrerFor(token) || zeroAddress], maxHype);
+/** Sell `amt` coins through the v6 zap for at least `minHype` HYPE, paid to this wallet. No approval needed. */
+export const zap6Sell = async (token, amt, minHype) => send(V6_ZAP, V6_ZAP_ABI, "sell", [token, amt, minHype, await deadline(), referrerFor(token) || zeroAddress]);
+/** About how many coins `hypeIn` HYPE buys through the v6 zap: the LATCH the HYPE buys, then the coins that LATCH buys, fees included. */
+export async function zap6Out(coin, hypeIn) {
+  const L6 = await latchV6();
+  const latch = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "tokensForQuote", args: [L6, hypeIn] });
+  return latch ? pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "tokensForQuote", args: [coin.address, latch] }) : 0n;
+}
+/** The HYPE `amt` coins sell for through the v6 zap: the coin sold for LATCH, the LATCH sold for HYPE, fees included. */
+export async function zap6SellOut(coin, amt) {
+  const L6 = await latchV6();
+  const [g, f] = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "quoteSell", args: [coin.address, amt] });
+  const loy = wallet.account ? await loyaltyFeeOf(coin.address, wallet.account, g).catch(() => 0n) : 0n;
+  if (g <= f + loy) return 0n;
+  const [g2, f2] = await pub.readContract({ address: V6_PAD, abi: V6_PAD_ABI, functionName: "quoteSell", args: [L6, g - f - loy] });
+  return g2 - f2;
+}
 /** What `hypeIn` HYPE buys through the zap right now (a dry run of the real transaction from this wallet). */
 export async function zapQuote(coin, hypeIn) {
   const account = wallet.account || "0x000000000000000000000000000000000000bEEF";
@@ -580,6 +644,107 @@ export const advanceStage = async (token) => { const pd = await padFor(token); r
 export const stageMcap = async (token) => { const pd = await padFor(token); return pd.v4 ? PX(pd, "mcapOf", [token]) : null; };
 /** The loyalty fee `who` would pay on a sale worth `gross` right now. */
 export const loyaltyFeeOf = async (token, who, gross) => { const pd = await padFor(token); return pd.v4 ? PX(pd, "loyaltyFee", [token, who, gross]) : 0n; };
+// ── migrations (v5): an old coin's holders swap it for the new coin at a rate fixed at launch ──
+const DEAD_ADDR = "0x000000000000000000000000000000000000dEaD";
+const OWN_ABI = [{ type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }, { type: "function", name: "creator", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }];
+/** An old coin, for the launch page: its name, symbol, circulating supply (less the burn and zero addresses), what
+ *  LatchDropV5 says about migrating it (`why`: 0 ready, 1 not on the Hub, 2 on the Hub under 7 days, 3 fewer than six
+ *  hourly snapshots, 4 under 5 HYPE in its pool, 5 no steward, 6 already migrating), its Hub steward, when it was
+ *  connected, its snapshots and pool depth, and whether `who` is the steward (the only wallet that can launch it). */
+export async function oldCoinInfo(addr, who) {
+  addr = getAddress(addr);
+  if (!(await pub.getCode({ address: addr }).catch(() => null))) throw new Error("No contract at that address.");
+  const R = (fn, args = []) => pub.readContract({ address: addr, abi: ERC20_ABI, functionName: fn, args });
+  const [name, symbol, decimals, total, dead, zero] = await Promise.all([R("name").catch(() => "?"), R("symbol").catch(() => "?"), R("decimals").then(Number).catch(() => 18), R("totalSupply"), R("balanceOf", [DEAD_ADDR]), R("balanceOf", [zeroAddress]).catch(() => 0n)]);
+  const drop = P5?.drop || null;
+  const hub = drop ? await pub.readContract({ address: drop, abi: V5_DROP_ABI, functionName: "hub" }).catch(() => null) : null;
+  const HUB_V = [
+    { type: "function", name: "coin", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "tuple", components: [["uint8", "kind"], ["address", "pool"], ["uint24", "fee"], ["int24", "tickSpacing"], ["address", "hooks"], ["address", "steward"], ["uint64", "imported"], ["uint64", "lastBuy"], ["uint64", "lastSnap"], ["uint8", "snaps"], ["uint8", "snapIdx"], ["uint64", "lastMove"], ...["supplyCap", "buybackPot", "floor", "floorLent", "deposited", "boughtHype", "boughtTokens", "burned", "held"].map((n) => ["uint256", n]), ["uint256[6]", "prices"], ["uint256[6]", "depths"]].map(([type, name]) => ({ type, name })) }] },
+    { type: "function", name: "depthHype", stateMutability: "view", inputs: [{ type: "address" }], outputs: [{ type: "uint256" }] },
+  ];
+  const c = hub ? await pub.readContract({ address: hub, abi: HUB_V, functionName: "coin", args: [addr] }).catch(() => null) : null;
+  const steward = c && c.steward !== zeroAddress ? getAddress(c.steward) : null;
+  const [why, depth] = await Promise.all([
+    drop ? pub.readContract({ address: drop, abi: V5_DROP_ABI, functionName: "canMigrate", args: [addr, steward || zeroAddress] }).then(Number).catch(() => null) : null,
+    c?.kind ? pub.readContract({ address: hub, abi: HUB_V, functionName: "depthHype", args: [addr] }).catch(() => null) : null,
+  ]);
+  const allowed = who && steward ? getAddress(who) === steward : who ? false : null;
+  return { address: addr, name, symbol, decimals, circulating: total > dead + zero ? total - dead - zero : 0n, why, connected: why == null ? null : why !== 1, steward, allowed, connectedAt: c?.kind ? Number(c.imported) : null, snaps: c ? Number(c.snaps) : 0, depth };
+}
+/** The old coin's balance, the new coins `amount` of it would get, and `who`'s swapped coins still on their way
+ *  (`waiting`, released linearly until `end`, of which `ready` can be sent now). */
+export async function migrationQuote(token, from, who, amount, vestOf = who) {
+  const drop = await dropAddress(token);
+  const [have, out, vest, ready] = await Promise.all([
+    who ? pub.readContract({ address: from, abi: ERC20_ABI, functionName: "balanceOf", args: [who] }) : 0n,
+    amount ? pub.readContract({ address: drop, abi: V5_DROP_ABI, functionName: "quoteMigrate", args: [token, amount] }) : 0n,
+    vestOf ? pub.readContract({ address: drop, abi: V5_DROP_ABI, functionName: "vests", args: [token, vestOf] }) : null,
+    vestOf ? pub.readContract({ address: drop, abi: V5_DROP_ABI, functionName: "releasable", args: [token, vestOf] }) : 0n,
+  ]);
+  return { have, out, waiting: vest ? vest[0] : 0n, end: vest ? Number(vest[2]) : 0, ready };
+}
+/** Sends `who` the swapped coins released to it so far. */
+export const releaseMigrated = async (token, who) => send(await dropAddress(token), V5_DROP_ABI, "release", [token, who]);
+// ── v6: vaults-only coins ──
+export const VAULTS_ONLY = 1 << 7;
+/** Whether `who` may receive the v6 coin `token` (for a vaults-only coin: a Latch vault, its curve or pool, Latch's contracts). */
+export const canHold = (token, who) => pub.readContract({ address: token, abi: V6_TOKEN_ABI, functionName: "canHold", args: [getAddress(who)] });
+async function approveFor(from, spender, amount, onStep) {
+  const have = await pub.readContract({ address: from, abi: ERC20_ABI, functionName: "allowance", args: [wallet.account, spender] });
+  if (have < amount) { onStep("approve"); await send(from, ERC20_ABI, "approve", [spender, amount]); }
+}
+/** Swaps `amount` of the old coin for the v6 coin, sent (over 30 days) to `to`, a vault the coin lets hold it. */
+export async function migrateInto(token, from, amount, minOut, to, onStep = () => {}) {
+  const drop = await dropAddress(token);
+  if (!(await canHold(token, to))) throw new Error("That address can't hold this coin: it is vaults-only. Use a Latch vault's address, or make a new vault below.");
+  await approveFor(from, drop, amount, onStep);
+  onStep("swap");
+  return send(drop, V6_DROP_ABI, "migrate", [token, amount, minOut, getAddress(to)]);
+}
+/** The vault v2 address the factory gives policy P (the vault migrateIntoNewVault makes). */
+export async function vaultV2For(P) {
+  _vf2 ||= await pub.readContract({ address: V6_DROP, abi: V6_DROP_ABI, functionName: "vaultFactory" });
+  return pub.readContract({ address: _vf2, abi: VAULT2_FACTORY_ABI, functionName: "vaultAddress", args: [P] });
+}
+/** The key id a vault v2 signs with (the factory's keyOf), shortened as the signer v2 shows it; null if the factory didn't make it. */
+export async function vaultV2Key(a) {
+  _vf2 ||= await pub.readContract({ address: V6_DROP, abi: V6_DROP_ABI, functionName: "vaultFactory" });
+  const k = await pub.readContract({ address: _vf2, abi: VAULT2_FACTORY_ABI, functionName: "keyOf", args: [getAddress(a)] });
+  return /^0x0+$/.test(k) ? null : `${k.slice(0, 10)}…${k.slice(-8)}`;
+}
+/** A vault v2 policy in words, in the signer v2's terms, to read before coins go to the vault it makes (review 24b N-5). */
+export function policyWords(P) {
+  const w = [P.startLocked || P.owner === zeroAddress
+    ? "LOCKED: only the vault's 24 words can move funds."
+    : `GUARDED: the wallet ${P.owner} can also move funds, after a ${+(P.delay / 3600).toFixed(2)}-hour delay that the words can veto.${P.lockOnCanary ? " That wallet is locked out if the Latch canary fires." : " That wallet is NOT locked out if the Latch canary fires."}`];
+  if (P.committed) w.push("COMMITTED: every withdrawal and trade waits 30 days, whatever signs it.");
+  if (P.freezeHashes.length) w.push(`${P.freezeHashes.length} watcher${P.freezeHashes.length > 1 ? "s" : ""}, with a bounty of ${formatEther(P.bounty)} HYPE per confirmed freeze.`);
+  return w.join(" ");
+}
+/** A PolicyV2 from the signer v2's Policy box (JSON), checked for shape. */
+export function policyV2(text) {
+  let p;
+  try { p = JSON.parse(text); } catch { throw new Error("Paste the Policy box from the vault v2 signer, unchanged."); }
+  if (!/^0x[0-9a-fA-F]{32}$/.test(p?.lmsI || "") || !/^0x[0-9a-fA-F]{64}$/.test(p?.lmsRoot || "") || !Array.isArray(p.freezeHashes)) throw new Error("That isn't a vault v2 policy. Paste the Policy box from the vault v2 signer, unchanged.");
+  return { alg: Number(p.alg), lmsI: p.lmsI, lmsRoot: p.lmsRoot, owner: getAddress(p.owner), delay: Number(p.delay), startLocked: !!p.startLocked, lockOnCanary: !!p.lockOnCanary, committed: !!p.committed, bounty: BigInt(p.bounty), freezeHashes: p.freezeHashes };
+}
+/** Makes the vault v2 for policy P (from the signer v2) and swaps `amount` of the old coin into it, in one transaction. */
+export async function migrateIntoNewVault(token, from, amount, minOut, P, onStep = () => {}) {
+  const drop = await dropAddress(token);
+  await approveFor(from, drop, amount, onStep);
+  onStep("swap");
+  return send(drop, V6_DROP_ABI, "migrateIntoNewVault", [token, amount, minOut, P]);
+}
+/** Claims the connected wallet's share of a v6 coin's holder drop into `to` (a vault, for a vaults-only coin). */
+export const claimDropTo = async (token, amount, proof, to) => send(await dropAddress(token), V6_DROP_ABI, "claimTo", [token, amount, proof, getAddress(to)]);
+/** Swaps `amount` of the old coin for the new one (approving the drop contract first if needed). */
+export async function migrateIn(token, from, amount, minOut, onStep = () => {}) {
+  const drop = await dropAddress(token);
+  const have = await pub.readContract({ address: from, abi: ERC20_ABI, functionName: "allowance", args: [wallet.account, drop] });
+  if (have < amount) { onStep("approve"); await send(from, ERC20_ABI, "approve", [drop, amount]); }
+  onStep("swap");
+  return send(drop, V5_DROP_ABI, "migrate", [token, amount, minOut, wallet.account]);
+}
 /** The drop contract of the pad that launched `token` (v4 and v5 each have their own). */
 export const dropAddress = async (token) => (await padFor(token)).drop || null;
 /** Whether `wallet` can claim `amount` of the coin's holder drop with `proof` right now, and whether it already has. */

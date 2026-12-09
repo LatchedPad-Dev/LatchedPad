@@ -5,7 +5,10 @@ import {LatchTokenV5 as LatchToken} from "./LatchTokenV5.sol";
 import {LatchPadV5Base, IWHYPEQ, IERC20Q} from "./LatchPadV5Base.sol";
 import {Clones} from "@openzeppelin/contracts/proxy/Clones.sol";
 
-interface ILatchDropP { function open(address token, bytes32 root, uint256 amount) external; }
+interface ILatchDropP {
+    function open(address token, bytes32 root, uint256 amount) external;
+    function openMigration(address token, address from, uint256 amount, address creator) external;
+}
 interface IPadSelf { function openPool(address token) external; }
 
 /// @title LatchPadV5: the v5 launcher
@@ -20,17 +23,27 @@ interface IPadSelf { function openPool(address token) external; }
 ///         - Loyalty fee: a sell within a set time of the seller's last buy pays extra, to holder rewards.
 ///         - Holder drop: up to 10% of the supply is set aside at launch for the holders of a chosen token (LATCH by
 ///           default), fixed by a snapshot (Merkle root) and claimed from LatchDrop within 30 days.
+///         - Migration: a coin that's already live can move here. Up to 90% of the supply (less any holder drop) is
+///           set aside in LatchDropV5 for the old coin's holders to swap into for 90 days, at a rate fixed at launch.
+///           Only the old coin's own creator (its Hub steward, creator() or owner()) can launch its migration.
 ///         - A first pool swap at launch, so charting sites have a price from the first block.
 ///         Everything is fixed at launch. No owner; nothing can change after deploy.
 /// @dev    The Snowball, payouts, burns and listings live in LatchPadV5Ext, run here by delegatecall (see the base).
 contract LatchPadV5 is LatchPadV5Base {
     struct Rule { uint8 id; bytes params; uint8 fromStage; uint8 untilStage; }
     struct DropCfg { uint16 bps; bytes32 root; address holdersOf; uint64 snapshotBlock; }
+    struct MigrateCfg { address from; uint16 bps; } // bps 0: no migration
     struct Launch {
         string name; string symbol; string uri; uint256 supply; LatchToken.Claims claims; address quote; uint256 virtualQuote;
         uint16 sniperBps; uint32 sniperSecs; Rule[] rules; Stage[] stages; Payee[] payees; Extra extra; DropCfg dropCfg;
         bytes32 pqCommit; // optional: keccak256 of the creator's ML-DSA-65 public key, for off-chain records only
+        MigrateCfg migrate; // optional: set aside a share of the supply for an old coin's holders (see LatchDropV5)
     }
+
+    /// @notice Set aside for a migration and a holder drop together: at most 90% of the supply.
+    uint256 public constant MAX_MIGRATE_BPS = 9_000;
+
+    event MigrationOpened(address indexed token, address indexed from, uint256 amount);
 
     /// @notice A launch's post-quantum commitment (see Launch.pqCommit). Nothing on chain reads it.
     event PQCommit(address indexed token, bytes32 commit);
@@ -107,6 +120,7 @@ contract LatchPadV5 is LatchPadV5Base {
         _initToken(token, L);
         _startCurve(token, L);
         _openDrop(token, L);
+        _openMigration(token, L);
         if (L.pqCommit != bytes32(0)) emit PQCommit(token, L.pqCommit);
         // Open the coin's Uniswap pool right away with the Snowball the launch fee filled, and make its first swap.
         // If that fails for any reason the launch still stands and the pot waits for the next roll.
@@ -137,6 +151,8 @@ contract LatchPadV5 is LatchPadV5Base {
         if (x.refBps > BPS / 2 || x.loyaltyBps > MAX_LOYALTY_BPS || x.loyaltySecs > MAX_LOYALTY_SECS || (x.loyaltyBps == 0) != (x.loyaltySecs == 0)) revert BadSplit();
         DropCfg calldata d = L.dropCfg;
         if (d.bps > MAX_DROP_BPS || (d.bps != 0 && (d.root == bytes32(0) || d.holdersOf == address(0)))) revert BadDrop();
+        MigrateCfg calldata m = L.migrate;
+        if ((m.bps == 0) != (m.from == address(0)) || uint256(m.bps) + d.bps > MAX_MIGRATE_BPS) revert BadDrop();
         for (uint256 i; i < L.rules.length; ++i) {
             Rule calldata r = L.rules[i];
             if (r.fromStage >= n || (r.untilStage != 0 && (r.untilStage <= r.fromStage || r.untilStage >= n))) revert BadStages();
@@ -166,7 +182,7 @@ contract LatchPadV5 is LatchPadV5Base {
         c.quote = L.quote;
         c.virtualQuote = L.virtualQuote;
         c.supply = L.supply;
-        c.tokenReserve = L.supply - (L.supply * L.dropCfg.bps) / BPS;
+        c.tokenReserve = L.supply - (L.supply * L.dropCfg.bps) / BPS - (L.supply * L.migrate.bps) / BPS;
         c.created = uint64(block.timestamp);
         c.sniperBps = L.sniperBps;
         c.sniperSecs = L.sniperSecs;
@@ -192,6 +208,16 @@ contract LatchPadV5 is LatchPadV5Base {
         if (!_egressToken(token, drop, amount, true)) revert PayFailed();
         ILatchDropP(drop).open(token, d.root, amount);
         emit DropOpened(token, d.holdersOf, d.root, amount, d.snapshotBlock);
+    }
+
+    /// @dev The old coin's checks (its creator, its supply) are LatchDropV5's; it reverts the launch if they fail.
+    function _openMigration(address token, Launch calldata L) private {
+        MigrateCfg calldata m = L.migrate;
+        if (m.bps == 0) return;
+        uint256 amount = (L.supply * m.bps) / BPS;
+        if (!_egressToken(token, drop, amount, true)) revert PayFailed();
+        ILatchDropP(drop).openMigration(token, m.from, amount, msg.sender);
+        emit MigrationOpened(token, m.from, amount);
     }
 
     /// @dev Swaps the launch fee for LATCH on LATCH's Montra pool into the coin's Snowball (the pool calls back into

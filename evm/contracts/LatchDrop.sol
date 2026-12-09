@@ -44,7 +44,7 @@ contract LatchDrop is ReentrancyGuard {
     error Overdrawn();
 
     /// @notice Opens `token`'s drop. Only the coin's own pad can, once, after sending the coins here.
-    function open(address token, bytes32 root, uint256 amount) external {
+    function open(address token, bytes32 root, uint256 amount) public virtual {
         if (ICoinD(token).pad() != msg.sender) revert NotPad();
         Drop storage d = drops[token];
         if (d.root != bytes32(0)) revert AlreadyOpen();

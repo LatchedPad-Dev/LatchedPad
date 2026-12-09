@@ -30,7 +30,8 @@ const mins = (s) => (s >= 3600 ? `${+(s / 3600).toFixed(2)} h` : `${+(s / 60).to
  * { v, pad: "v4"|"v5", pair: "hype"|"latch"|"coin", at, supply, virtual, claims: { flags, maxTxPct, capStartPct,
  *   capEndPct, rampSecs, openTs, unlockTs, hoursStart, hoursEnd, weekdayMask, lot }, sniperBps, sniperSecs,
  *   rules: [{ id, p, fromStage, untilStage }], stages: [{ mcap, feeBps, creatorBps, rewardsBps, burnBps }],
- *   payees: [{ to, bps }], extra: { refBps, loyaltyBps, loyaltySecs }, dropBps, pqCommit }
+ *   payees: [{ to, bps }], extra: { refBps, loyaltyBps, loyaltySecs }, dropBps, pqCommit, migrateBps?, migrateFrom? }
+ * (migrateBps and migrateFrom are left out when there is no migration, so earlier reports hash the same.)
  */
 export function checks(cfg) {
   const out = [];
@@ -74,7 +75,7 @@ export function checks(cfg) {
   if (ids.has(1) && f & FL.LOCKUP) add("cool-lock", "info", "Sell cooldown under a lock-up", "Nobody can sell until unlock anyway, so the cooldown only matters after it.");
 
   // ── stages ──
-  const startCap = n(cfg.virtual) / Math.max(1e-9, 1 - n(cfg.dropBps) / 10000);
+  const startCap = n(cfg.virtual) / Math.max(1e-9, 1 - (n(cfg.dropBps) + n(cfg.migrateBps)) / 10000);
   st.slice(1).forEach((s, i) => {
     const mark = n(s.mcap), prev = i ? n(st[i].mcap) : startCap;
     if (mark <= startCap) add(`stage-${i + 2}-now`, "warn", `Stage ${i + 2} starts at launch`, `The coin opens at a market cap of about ${+startCap.toFixed(4)} in its pair token, already above stage ${i + 2}'s mark of ${+mark.toFixed(4)}. It moves to stage ${i + 2} after the 10-minute hold.`);
@@ -88,6 +89,16 @@ export function checks(cfg) {
   if (n(cfg.extra?.refBps) && st.every((s) => !n(s.creatorBps))) add("ref-empty", "warn", "Referrals with no creator share", "Referrers earn a share of your part of the fee. With your share at 0% in every stage, referrals pay nothing.");
   if (n(cfg.extra?.loyaltyBps) && f & FL.LOCKUP && n(c.unlockTs) - at >= n(cfg.extra?.loyaltySecs)) add("loy-lock", "info", "Loyalty fee shorter than the lock-up", "Nobody can sell before unlock, which comes after the loyalty window, so the loyalty fee never applies to sells made before unlock.");
   if (n(cfg.dropBps) && f & FL.OPEN_AT && n(c.openTs) - at > 7 * 86400) add("drop-open", "info", "Drop claimable before trading", "Drop claims work from launch, before the coin opens. Holders can claim, but cannot sell until it opens.");
+  // ── migration (v5) ──
+  const mb = n(cfg.migrateBps);
+  if (mb) {
+    if (cfg.pad !== "v5") add("mig-pad", "fail", "Migration needs the v5 pad", "Only the v5 pad can set aside supply for an old coin's holders.");
+    if (!cfg.migrateFrom) add("mig-from", "fail", "No old coin named", "A migration needs the address of the coin it moves from.");
+    if (mb + n(cfg.dropBps) > 9000) add("mig-share", "fail", "Too much set aside", `The migration (${mb / 100}%) and the holder drop (${n(cfg.dropBps) / 100}%) together can't pass 90% of the supply.`);
+    add("mig-curve", "info", "The curve starts empty", "Swapped coins are released to holders over 30 days, and they can only sell into HYPE that buyers have paid into the curve. The old coin's pool and its HYPE stay where they are.");
+    if (st.length > 1) add("mig-stages", "info", "Stages count the set-aside", `Market cap is measured on the whole supply, set-aside included, so with ${mb / 100}% set aside the coin reaches each stage's mark with about ${Math.round(100 - (mb + n(cfg.dropBps)) / 100)}% of the HYPE it would need otherwise. Set the marks with that in mind.`);
+    if (st.some((s) => n(s.rewardsBps))) add("mig-rewards", "info", "The set-aside counts toward holder rewards' 1% line", "Until coins are swapped for or burned after 90 days, the set-aside counts as circulating, so the 1% line for holder rewards is 1% of nearly the whole supply.");
+  }
   if (cfg.pad === "v5" && !cfg.pqCommit) add("pq-commit", "info", "No post-quantum key recorded", "You can record the hash of an ML-DSA-65 public key at launch, to bind signed profile edits to this launch later.");
 
   if (!out.some((x) => x.status !== "info")) add("clean", "pass", "No conflicts found", "None of the listed checks fired. This is a check against listed conflicts. It is not an audit.");
@@ -97,7 +108,7 @@ export function checks(cfg) {
 
 /** The simulation engine's crowd, run on this config (HYPE pairs only: the crowd model trades in HYPE). */
 export function simSummary(cfg) {
-  if (cfg.pair !== "hype") return null;
+  if (cfg.pair !== "hype" || n(cfg.migrateBps)) return null; // the crowd model has no migrated holders in it
   const c = cfg.claims || {}, f = n(c.flags), st = cfg.stages || [], s0 = st[0] || {}, rules = cfg.rules || [];
   const R = (id) => rules.find((r) => r.id === id);
   const until = (r) => (r && n(r.untilStage) ? n(r.untilStage) + 1 : 0);

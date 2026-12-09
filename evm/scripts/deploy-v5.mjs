@@ -1,7 +1,7 @@
 // Deploy the v5 launcher and LatchBuybackV2. v5 is v4 with the post-quantum wallet test (no code, an 0xef01
 // designator, or a Latch vault clone counts as a wallet), PQCommit, and a fixed zap that may buy for any address.
 // It reuses v4's rule library except RuleWalletsOnly, which becomes RuleWalletsOnlyV5. It deploys, in order:
-// RuleWalletsOnlyV5, LatchDrop, the LatchTokenV5 implementation, LatchPadV5Ext, LatchPadV5 (core), the LatchZap for
+// RuleWalletsOnlyV5, LatchDropV5 (holder drops and migrations), the LatchTokenV5 implementation, LatchPadV5Ext, LatchPadV5 (core), the LatchZap for
 // it (the pad and zap name each other, so both addresses are predicted from the nonce), then LatchBuybackV2.
 // Needs the vault deployment first (pq/deployments/<chain>-pq.json): the vault clone's code hash is fixed in the
 // token and the rule, and TREASURY must be a vault from that factory. No owner, no admin.
@@ -30,7 +30,7 @@ const stop = (m) => { console.error(`STOP: ${m} Nothing more sent.`); process.ex
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 const A = (n) => JSON.parse(fs.readFileSync(new URL(`../build/${n}.json`, import.meta.url)));
-const Core = A("LatchPadV5"), Ext = A("LatchPadV5Ext"), Token = A("LatchTokenV5"), Drop = A("LatchDrop"), Zap = A("LatchZap"), WalletsV5 = A("RuleWalletsOnlyV5"), BB = A("LatchBuybackV2");
+const Core = A("LatchPadV5"), Ext = A("LatchPadV5Ext"), Token = A("LatchTokenV5"), Drop = A("LatchDropV5"), Zap = A("LatchZap"), WalletsV5 = A("RuleWalletsOnlyV5"), BB = A("LatchBuybackV2");
 const PadAbi = [...Core.abi, ...Ext.abi.filter((e) => e.type !== "constructor" && !Core.abi.some((c) => c.type === e.type && c.name === e.name))];
 {
   const dir = new URL("../contracts/", import.meta.url), built = fs.statSync(new URL("../build/LatchPadV5.json", import.meta.url)).mtimeMs;
@@ -79,7 +79,7 @@ const ruleAddrs = RULES.map((n, i) => (n === "RuleWalletsOnly" ? ruleAddr : reus
 const exempt = [HUB.hub, HUB.locks, HUB.alliances, dropAddr];
 const common = [implAddr, launchFee, WHYPE, LATCH, TREASURY, V1_PAD, SNOW_PAD, FACTORY, NPM, INIT_HASH, latchPool, dropAddr];
 const gasPrice = await pub.getGasPrice();
-const limits = { rule: 1_000_000n, drop: 1_200_000n, impl: 5_000_000n, ext: 6_000_000n, pad: 7_500_000n, zap: 2_000_000n, bb: 3_000_000n };
+const limits = { rule: 1_000_000n, drop: 2_000_000n, impl: 5_000_000n, ext: 6_000_000n, pad: 7_500_000n, zap: 2_000_000n, bb: 3_000_000n };
 const gas = Object.values(limits).reduce((a, b) => a + b, 0n);
 const cost = gasPrice * gas, bal = await pub.getBalance({ address: account.address });
 console.log(`chain    ${CHAIN_ID}${REHEARSE ? " (private fork)" : " (Elysium mainnet)"} · key ${account.address} · nonce ${nonce}`);
@@ -105,7 +105,8 @@ async function deploy(art, args, label, expect, gasLimit) {
 }
 const read = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
 await deploy(WalletsV5, [VAULT_HASH], "RuleWalletsOnlyV5", ruleAddr, limits.rule);
-await deploy(Drop, [], "LatchDrop", dropAddr, limits.drop);
+await deploy(Drop, [HUB.hub, padAddr], "LatchDropV5", dropAddr, limits.drop); // only that pad can open drops and migrations (audits/24 H-1)
+if (!same(await read(dropAddr, Drop.abi, "hub"), HUB.hub) || !same(await read(dropAddr, Drop.abi, "pad"), padAddr)) stop("drop read-back mismatch: do not use this deploy.");
 // the token reads the red light rule's cycle so a stage can't move while the light keeps sellers out (review 19, L-2)
 await deploy(Token, [VAULT_HASH, V4.rules.RuleRedLight], "LatchTokenV5", implAddr, limits.impl);
 if ((await read(ruleAddr, WalletsV5.abi, "VAULT_CLONE_CODEHASH")) !== VAULT_HASH || (await read(implAddr, Token.abi, "VAULT_CLONE_CODEHASH")) !== VAULT_HASH) stop("vault code hash read-back mismatch: do not use this deploy.");

@@ -537,6 +537,20 @@ These are new contracts beside V4. None is deployed, and per the operator the fi
   - takes an optional ML-DSA-65 public key and records its keccak-256 hash in the launch's `PQCommit` event.
   The coin page claims a holder drop from the drop contract of the coin's own launcher. LatchScan indexes v5 coins when its `V5` setting names the pad. `evm/scripts/e2e-v5.mjs` runs the whole path in headless Chromium on the v5 rehearsal fork: launch with a drop and a key, the wrong-kind list refused, `PQCommit` and the drop on chain, and the claim from the coin page.
 
+#### 4.4.1 Migration (added 2026-12-06, before v5's deploy)
+
+A coin that is already live anywhere on Elysium can move to a new v5 coin that has rules. A coin's rules are checked inside its own token contract, so they can't be added to a coin launched elsewhere; a migration launches a new coin and lets the old coin's holders swap into it.
+
+- **Launch:** `LatchPadV5.launch` takes `migrate: { from, bps }`. Up to 90% of the supply (with any holder drop, 90% together) is set aside in the drop contract instead of the curve.
+- **Contract:** `LatchDropV5` is `LatchDrop` (unchanged, inherited) plus migrations. v5 deploys it in place of `LatchDrop`, with the Hub's address. v5 coins already exempt the drop contract from every rule, so releases work under any rule set.
+- **Who can launch one (`canMigrate`):** the old coin must have been connected to the Latch Hub for at least 7 days, with six hourly price snapshots and at least 5 HYPE in its pool by the Hub's `depthHype` (the lowest of now and those six readings). The launcher must be its Hub steward, and only one migration of an old coin can be open at a time.
+- **Rate:** fixed at launch: the set-aside ÷ the old coin's circulating supply at that block (total less the burn and zero addresses).
+- **Swaps:** for 90 days `migrate(token, oldAmount, minOut, to)` sends the old coins to the burn address. It pays on the smaller of what arrived there and what left the sender. The new coins are released to `to` linearly over 30 days: anyone can call `release(token, holder)`, and a second swap to the same wallet joins the first at the amount-weighted end time. After 90 days anyone can burn what nobody swapped for with `sweepMigration`; coins already swapped keep releasing.
+- **Disclosure:** the contract records how much of the old coin the launcher's wallet held at launch; the coin page shows it, with the rate, what's been paid and the deadline.
+- **Site:** the launch page has the option on v5. As you type it checks the old coin with `canMigrate`, shows its Hub record (age, snapshots, depth), says whether the wallet is its steward, and shows the rate and the opening market cap. The coin page has a Migration panel to swap and a button to release what's ready. Preflight checks the share and notes the empty curve, the holder-rewards line, and that stages count the set-aside.
+- **Tests:** 7 in `evm/test/v5.test.mjs` (32 in all): the rate, the burn, the 30-day release and the sweep; joining two swaps; each gate reason and one-at-a-time; the limits the pad refuses; a migration beside a holder drop; releases under a lock-up, an opening time, a wallet cap and the venue lock; a fee-taking old coin, a coin that adds to the burn address, and a supply that grows after launch. Preflight has 39 cases. The ports check passes with `openMigration` listed. `evm/scripts/e2e-migrate.mjs` clicks through it on the mainnet fork with LATCH as the old coin (29 of 29).
+- **Reviews:** `audits/20-migration-review.md`, by the code's author, then `audits/21-migration-separate-review.md`, a separate review. Review 21 found that a fake old coin with an empty pool passed the Hub check (high). The gate and the 30-day release above are the fix the operator chose.
+
 ### 4.5 Phase 4: research, ongoing
 
 Phase 4 is measurement before any building. Each item enters a product only after measurement, an audit and a new factory version.
