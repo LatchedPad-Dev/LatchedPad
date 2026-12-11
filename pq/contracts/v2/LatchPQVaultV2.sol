@@ -20,6 +20,7 @@ interface IPadTrade {
     function buy(address token, uint256 tokensOut, uint256 maxIn, uint256 deadline) external payable;
     function sell(address token, uint256 tokensIn, uint256 minOut, address to, uint256 deadline) external;
 }
+interface IHubRedeem { function redeem(address token, uint256 amount, uint256 minOut) external returns (uint256); }
 interface IV3PoolSwap {
     function swap(address recipient, bool zeroForOne, int256 amountSpecified, uint160 sqrtPriceLimitX96, bytes calldata data)
         external returns (int256 amount0, int256 amount1);
@@ -68,7 +69,8 @@ contract LatchPQVaultV2 {
     uint8 internal constant ACK_FREEZE = 28;        // (uint256 claim)
     uint8 internal constant DISPUTE_FREEZE = 29;    // (uint256 claim)
     uint8 internal constant BOUNTY_WITHDRAW = 30;   // (address to, uint256 amount)
-    uint8 internal constant LAST_KIND = 30;
+    uint8 internal constant HUB_REDEEM = 31;        // (address token, uint256 amount, uint256 minOut): Hub v2 Rising Floor
+    uint8 internal constant LAST_KIND = 31;
     uint8 public constant VETO_KIND = 0xFF;
 
     bytes32 public constant DOMAIN = bytes32("LATCH-PQVAULT-v2");
@@ -730,6 +732,11 @@ contract LatchPQVaultV2 {
             escrow -= uint128(amt);
             (bool ok,) = _egressNative(to, amt, "");
             if (!ok) revert SendFailed();
+        } else if (k == HUB_REDEEM) {
+            (address token, uint256 amt, uint256 minOut) = abi.decode(d, (address, uint256, uint256));
+            IERC20(token).forceApprove(HUB, amt);
+            IHubRedeem(HUB).redeem(token, amt, minOut); // the floor's HYPE comes back to this vault
+            IERC20(token).forceApprove(HUB, 0);
         } else {
             revert BadKind();
         }

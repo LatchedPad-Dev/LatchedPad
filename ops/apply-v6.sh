@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # After the mainnet v6 deploy (ops/RUNBOOK-V5-V6.md 3.3): reads the deployment record on ops-host, checks it against the
-# chain, and writes V6PAD and PQVAULT2_LIVE into app/js/config.js here. The site then sends vaults-only launches and
+# chain, and writes V6PAD, PQVAULT2_LIVE and HUB2_LIVE into app/js/config.js here. The site then sends vaults-only launches and
 # new LATCH pairs to v6, and the launch and coin pages check vault v2 addresses against the factory. Checks:
 #   - code at the pad, ext, token implementation, zap, drop, vault v2 factory, implementation and verifier;
 #   - the pad names the same ext, zap, drop and token implementation; the zap and the drop name the pad;
 #   - the drop names the vault v2 factory, and the factory names the implementation;
 #   - the implementation uses the recorded verifier, and the verifier's code equals the build's (../pq/build);
-#   - the factory and implementation code hashes, which go into PQVAULT2_LIVE for the signer v2 to compare.
+#   - the factory and implementation code hashes, which go into PQVAULT2_LIVE for the signer v2 to compare;
+#   - Hub v2, Locks v2 and Alliances v2 (the record's hubV2): code at each, Locks and Alliances name the Hub, the Hub
+#     names them and the v6 pad, and the vault v2 implementation uses all three.
 # Edits one file; sends nothing to any chain.
 # Run from the repo folder in Git Bash:   bash ops/apply-v6.sh
 # Rehearsal on the fork, into a copy:
@@ -21,6 +23,7 @@ OUT=${OUT:-app/js/config.js}
 [ "$OUT" = app/js/config.js ] && [ "$CHAIN" != 99901 ] && { echo "apply-v6: only chain 99901 goes into app/js/config.js; set OUT for a rehearsal" >&2; exit 1; }
 grep -q '^export const V6PAD = ' "$OUT" || { echo "apply-v6: no V6PAD line in $OUT" >&2; exit 1; }
 grep -q '^const PQVAULT2_LIVE = ' "$OUT" || { echo "apply-v6: no PQVAULT2_LIVE line in $OUT" >&2; exit 1; }
+grep -q '^const HUB2_LIVE = ' "$OUT" || { echo "apply-v6: no HUB2_LIVE line in $OUT" >&2; exit 1; }
 
 lines=$(ssh ops-host "cd '$EVM' && REC='$REC' RPC='$RPC' CHAIN='$CHAIN' node --input-type=module -" <<'JS'
 import fs from "node:fs";
@@ -54,17 +57,37 @@ const art = "../pq/build/LatchHSSVerifier.json";
 if (!fs.existsSync(art)) die(`no ${art} beside the record to compare the verifier's code with`);
 const { data: built } = await pub.call({ data: JSON.parse(fs.readFileSync(art, "utf8")).bytecode });
 if (!built || keccak256(built) !== keccak256(code.verifier)) die("the verifier's code on chain differs from the build");
+const H2 = r.hubV2 || die("the record has no hubV2");
+for (const k of ["hub", "locks", "alliances"]) { const c = await pub.getCode({ address: H2[k] }); if (!c || c === "0x") die(`no code at Hub v2 ${k} ${H2[k]}`); }
+for (const [a, fn, want] of [[H2.hub, "locks", H2.locks], [H2.hub, "alliances", H2.alliances], [H2.hub, "padV6", A.pad], [H2.locks, "hub", H2.hub], [H2.alliances, "hub", H2.hub],
+  [A.vimpl, "HUB", H2.hub], [A.vimpl, "LOCKS", H2.locks], [A.vimpl, "ALLIANCES", H2.alliances]])
+  if (!same(await rd(a, `function ${fn}() view returns (address)`, fn), want)) die(`${a}.${fn}() is not ${want}`);
+// review 27 N-2: Hub v2's other settings, against the vault v2 implementation and the first Hub, and the pad's exempt list
+for (const [fn, vfn] of [["whype", "WHYPE"], ["v3Factory", "V3_FACTORY"], ["padV4", "PAD_V4"], ["padV5", "PAD_V5"]]) {
+  const want = await rd(A.vimpl, `function ${vfn}() view returns (address)`, vfn);
+  if (!same(await rd(H2.hub, `function ${fn}() view returns (address)`, fn), want)) die(`Hub v2 ${fn}() is not the vault v2 implementation's ${vfn} ${want}`);
+}
+const hub1Rec = process.env.REC.replace(/-v6\.json$/, "-hub.json");
+if (!fs.existsSync(hub1Rec)) die(`no ${hub1Rec} beside the record to check Hub v2's PoolManager and hook against the first Hub`);
+const hub1 = JSON.parse(fs.readFileSync(hub1Rec, "utf8")).hub || die(`${hub1Rec} has no hub`);
+for (const fn of ["manager", "trustedHook"])
+  if (!same(await rd(H2.hub, `function ${fn}() view returns (address)`, fn), await rd(hub1, `function ${fn}() view returns (address)`, fn))) die(`Hub v2 ${fn}() differs from the first Hub's`);
+const ex = (await pub.readContract({ address: A.pad, abi: parseAbi(["function exemptList() view returns (address[])"]), functionName: "exemptList" })).map(getAddress).sort();
+const wantEx = [H2.hub, H2.locks, H2.alliances, A.drop].map(getAddress).sort();
+if (ex.join() !== wantEx.join()) die(`the pad exempts ${ex.join(", ")}, not Hub v2, Locks v2, Alliances v2 and the drop`);
 const block = r.padBlock ?? r.deployedAtBlock;
 if (!block || !r.deployedAtBlock) die("the record has no block");
 const q = (a) => `"${getAddress(a)}"`;
 console.log(`export const V6PAD = { pad: ${q(A.pad)}, ext: ${q(A.ext)}, impl: ${q(A.impl)}, zap: ${q(A.zap)}, drop: ${q(A.drop)}, block: ${block}n }; // from deployments/${r.chainId}-v6.json; pad, ext, zap, drop and implementation checked on chain`);
 console.log(`const PQVAULT2_LIVE = { factory: ${q(A.factory)}, implementation: ${q(A.vimpl)}, verifier: ${q(A.verifier)}, factoryHash: "${keccak256(code.factory)}", implHash: "${keccak256(code.vimpl)}", block: ${r.deployedAtBlock}n }; // from deployments/${r.chainId}-v6.json; checked on chain`);
+console.log(`const HUB2_LIVE = { hub: ${q(H2.hub)}, locks: ${q(H2.locks)}, alliances: ${q(H2.alliances)}, block: ${r.deployedAtBlock}n }; // from deployments/${r.chainId}-v6.json; checked on chain`);
 JS
 )
 v6=$(printf '%s\n' "$lines" | grep '^export const V6PAD = {' || true)
 v2=$(printf '%s\n' "$lines" | grep '^const PQVAULT2_LIVE = {' || true)
-[ -n "$v6" ] && [ -n "$v2" ] || { echo "apply-v6: the lines did not come back" >&2; exit 1; }
+h2=$(printf '%s\n' "$lines" | grep '^const HUB2_LIVE = {' || true)
+[ -n "$v6" ] && [ -n "$v2" ] && [ -n "$h2" ] || { echo "apply-v6: the lines did not come back" >&2; exit 1; }
 
-L6="$v6" L2="$v2" awk '/^export const V6PAD = /{ print ENVIRON["L6"]; next } /^const PQVAULT2_LIVE = /{ print ENVIRON["L2"]; next } { print }' "$OUT" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+L6="$v6" L2="$v2" LH="$h2" awk '/^export const V6PAD = /{ print ENVIRON["L6"]; next } /^const PQVAULT2_LIVE = /{ print ENVIRON["L2"]; next } /^const HUB2_LIVE = /{ print ENVIRON["LH"]; next } { print }' "$OUT" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
 echo "written to $OUT:"
-grep -E '^(export const V6PAD|const PQVAULT2_LIVE) = ' "$OUT"
+grep -E '^(export const V6PAD|const PQVAULT2_LIVE|const HUB2_LIVE) = ' "$OUT"

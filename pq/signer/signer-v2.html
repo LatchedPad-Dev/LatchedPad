@@ -109,6 +109,13 @@
       <option value="hype">Send HYPE</option>
       <option value="erc20">Send a token</option>
       <option value="buy">Buy a coin on a Latch curve (with this vault's HYPE)</option>
+      <option value="redeem">Redeem a coin at its Rising Floor on Hub v2 (the HYPE comes to this vault)</option>
+      <option value="lock">Lock a coin on Hub v2 (the lock comes to this vault)</option>
+      <option value="borrow">Borrow HYPE from a coin's Rising Floor against a lock</option>
+      <option value="unlock">Withdraw an ended lock to this vault</option>
+      <option value="steward">Hand a coin's Hub v2 stewardship to another address</option>
+      <option value="propose">Propose an alliance on Hub v2 (this vault is the first coin's steward)</option>
+      <option value="allysign">Sign an alliance for a coin this vault is steward of</option>
       <option value="exit">Exit: send every listed token and lock, and all free HYPE, to one address</option>
       <option value="sethot">Set the hot key (from the hot signer) and its daily limits</option>
       <option value="clearhot">Clear the hot key</option>
@@ -130,10 +137,31 @@
       <label for="u-max">Most HYPE to pay, fee included (the pad returns what is left)</label><input id="u-max">
       <p class="note">Only for a vault that is not COMMITTED. A COMMITTED vault queues trades for 30 days, and this buy would expire in the queue.</p>
     </div>
+    <div id="f-redeem" hidden>
+      <label for="d-token">Coin address</label><input id="d-token" spellcheck="false">
+      <div class="row"><div><label for="d-amt">Coins to redeem (whole coins)</label><input id="d-amt"></div><div><label for="d-min">Least HYPE to accept</label><input id="d-min" value="0"></div></div>
+      <p class="note">The coins are burned and this vault gets the floor's HYPE for them. The floor per coin stays the same for everyone else.</p>
+    </div>
+    <div id="f-lock" hidden>
+      <label for="l-token">Coin address</label><input id="l-token" spellcheck="false">
+      <div class="row"><div><label for="l-amt">Coins to lock (whole coins)</label><input id="l-amt"></div><div><label for="l-days">Days (7 to 365)</label><input id="l-days" type="number" min="7" max="365" value="30"></div></div>
+    </div>
+    <div id="f-borrow" hidden><div class="row"><div><label for="o-id">Lock id</label><input id="o-id" type="number" min="1"></div><div><label for="o-amt">HYPE to borrow from the floor</label><input id="o-amt"></div></div></div>
+    <div id="f-unlock" hidden><label for="w-id">Lock id</label><input id="w-id" type="number" min="1"></div>
+    <div id="f-steward" hidden>
+      <label for="st-token">Coin address</label><input id="st-token" spellcheck="false">
+      <label for="st-to">New steward</label><input id="st-to" spellcheck="false">
+    </div>
+    <div id="f-propose" hidden>
+      <label for="a-members">Member coins, this vault's coin first, separated by spaces or commas (2 to 5)</label><textarea id="a-members" spellcheck="false"></textarea>
+      <label for="a-burn">Share of what the alliance buys that is burned (%)</label><input id="a-burn" value="50">
+    </div>
+    <div id="f-allysign" hidden><div class="row"><div><label for="g-id">Alliance number</label><input id="g-id" type="number" min="1"></div><div><label for="g-token">Coin address</label><input id="g-token" spellcheck="false"></div></div></div>
     <div id="f-exit" hidden>
       <label for="x-to">To</label><input id="x-to" spellcheck="false">
       <label for="x-tokens">Token addresses, separated by spaces or commas</label><textarea id="x-tokens" spellcheck="false"></textarea>
       <label for="x-locks">Lock ids, separated by spaces or commas</label><input id="x-locks" spellcheck="false">
+      <p style="font-size:13px;color:var(--mute);margin:8px 0 0">Leave out a coin only vaults can hold, and its locks, unless the address is a vault: one refused transfer stops the whole exit (and in a committed vault that costs the 30-day wait).</p>
     </div>
     <div id="f-sethot" hidden>
       <div class="row"><div><label for="s-alg">Hot key algorithm</label><input id="s-alg" type="number" value="2"></div><div><label for="s-i">Hot key I</label><input id="s-i" spellcheck="false"></div></div>

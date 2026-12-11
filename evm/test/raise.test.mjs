@@ -1,7 +1,7 @@
-// Latch Raise end to end against real Uniswap v3 on a private hardhat chain: opening raises, buying in, refunds when
-// the minimum isn't reached, closing (token, pool, floor, project share), claims, the project's 90-day release, fee
-// collection, redeems, a front-run pool, and a seeded random run that checks after every step that the floor per
-// token never drops and that the contract holds exactly what it owes.
+// Latch Raise end to end on a private hardhat chain: opening raises, buying in, refunds when the minimum isn't reached,
+// closing (token, pool, floor, project share), claims, the project's 90-day release, trading the raise's own pool
+// (every fee to the floor), redeems, and a seeded random run that checks after every step that the floor per token
+// never drops, the pool's k never drops, and the contract holds exactly what it owes.
 // Run: node --test test/raise.test.mjs
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -13,12 +13,7 @@ import { hardhat } from "viem/chains";
 
 const PORT = 18560, RPC = `http://127.0.0.1:${PORT}`;
 const A = (n) => JSON.parse(fs.readFileSync(new URL(`../build/${n}.json`, import.meta.url)));
-const UNI = process.env.UNI || new URL("../node_modules/@uniswap", import.meta.url).pathname;
-const U = (p) => JSON.parse(fs.readFileSync(`${UNI}/${p}`));
-const Factory = U("v3-core/artifacts/contracts/UniswapV3Factory.sol/UniswapV3Factory.json");
-const PoolArt = U("v3-core/artifacts/contracts/UniswapV3Pool.sol/UniswapV3Pool.json");
-const NPM = U("v3-periphery/artifacts/contracts/NonfungiblePositionManager.sol/NonfungiblePositionManager.json");
-const Raise = A("LatchRaise"), Tok = A("LatchRaiseToken"), Usdc = A("MockUSDC"), Weth = A("WHYPE9"), Trader = A("MockV3Trader");
+const Raise = A("LatchRaise"), Tok = A("LatchRaiseToken"), Usdc = A("MockUSDC");
 const ERC20 = parseAbi(["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)", "function transfer(address,uint256) returns (bool)", "function totalSupply() view returns (uint256)"]);
 
 const acct = () => privateKeyToAccount(generatePrivateKey());
@@ -30,7 +25,7 @@ const tc = createTestClient({ chain, mode: "hardhat", transport: http(RPC) });
 const w = (a) => createWalletClient({ account: a, chain, transport: http(RPC) });
 const NOFEE = { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
 const D = 10n ** 6n, E = 10n ** 18n, DAY = 86400n, HOUR = 3600n, PER = 10n ** 15n, MAXU = 2n ** 255n;
-let node, usdc, weth, factory, npm, trader, raise;
+let node, usdc, raise;
 const gas = {};
 
 async function send(a, address, abi, functionName, args = [], value) {
@@ -60,7 +55,7 @@ const bal = (t, who) => read(t, ERC20, "balanceOf", [who.address ?? who]);
 const now = async () => (await pub.getBlock()).timestamp;
 const tick = async (s) => { await tc.increaseTime({ seconds: Number(s) }); await tc.mine({ blocks: 1 }); };
 const lc = (x) => x.toLowerCase();
-const info = async (id) => { const x = await R("raises", [id]); return { name: x[0], symbol: x[1], project: x[2], token: x[3], start: x[4], end: x[5], closedAt: x[6], state: x[7], softCap: x[8], hardCap: x[9], walletCap: x[10], raised: x[11], projectTotal: x[12], projectPaid: x[13], positionId: x[14] }; };
+const info = async (id) => { const x = await R("raises", [id]); return { name: x[0], symbol: x[1], project: x[2], token: x[3], start: x[4], end: x[5], closedAt: x[6], state: x[7], softCap: x[8], hardCap: x[9], walletCap: x[10], raised: x[11], projectTotal: x[12], projectPaid: x[13] }; };
 
 // every raise we open, and what each buyer still has in it
 const book = []; // { id, buyers: Map(address -> usdc) }
@@ -80,28 +75,40 @@ async function buy(a, id, amt) {
   book[Number(id)].buyers.set(a.address, (book[Number(id)].buyers.get(a.address) ?? 0n) + took);
   return took;
 }
-const poolOf = (token) => read(factory, Factory.abi, "getPool", [token, usdc, 10000]);
-// trade the token's pool: buy tokens with `usdcIn`, or sell `tokIn` tokens
+const FAR = 2n ** 63n; // a deadline that never passes
+const pool = async (token) => { const [u, t] = await R("poolOf", [token]); return { u, t }; };
+// trade the token's pool in LatchRaise: buy tokens with `usdcIn`, or sell `tokIn` tokens
 async function buyPool(a, token, usdcIn) {
   await send(deployer, usdc, Usdc.abi, "mint", [a.address, usdcIn]);
-  await send(a, usdc, ERC20, "approve", [trader, MAXU]);
-  await send(a, trader, Trader.abi, "trade", [await poolOf(token), lc(usdc) < lc(token), usdcIn]);
+  await send(a, usdc, ERC20, "approve", [raise, usdcIn]);
+  const [out] = await R("buyQuote", [token, usdcIn]);
+  await send(a, raise, Raise.abi, "buy", [token, usdcIn, out, a.address, FAR]);
+  return out;
 }
 async function sellPool(a, token, tokIn) {
-  await send(a, token, ERC20, "approve", [trader, MAXU]);
-  await send(a, trader, Trader.abi, "trade", [await poolOf(token), lc(token) < lc(usdc), tokIn]);
+  await send(a, token, ERC20, "approve", [raise, tokIn]);
+  const [out] = await R("sellQuote", [token, tokIn]);
+  await send(a, raise, Raise.abi, "sell", [token, tokIn, out, a.address, FAR]);
+  return out;
 }
 
-// the contract holds exactly: every floor + every project share not yet paid + every open or failed raise's money
+// the contract holds exactly: every floor + every pool's USDC + every project share not yet paid + every open or
+// failed raise's money; and of each token, exactly the pool's tokens + the tokens not yet claimed
+let stray = 0n; // USDC sent to LatchRaise directly
 async function solvent() {
   let owe = 0n;
   for (const b of book) {
     if (!b) continue;
     const r = await info(b.id);
-    if (r.state === 2) owe += (await R("floorOf", [r.token])) + r.projectTotal - r.projectPaid;
-    else for (const [who] of b.buyers) owe += await R("contributed", [b.id, who]);
+    if (r.state === 2) {
+      const p = await pool(r.token);
+      owe += (await R("floorOf", [r.token])) + p.u + r.projectTotal - r.projectPaid;
+      let unclaimed = 0n;
+      for (const [who] of b.buyers) unclaimed += (await R("contributed", [b.id, who])) * PER;
+      assert.equal(await bal(r.token, raise), p.t + unclaimed + (b.strayTokens ?? 0n), `raise ${b.id}: tokens held = pool + unclaimed`);
+    } else for (const [who] of b.buyers) owe += await R("contributed", [b.id, who]);
   }
-  assert.equal(await bal(usdc, raise), owe, "raise holds exactly floors + unpaid project shares + buyers' money");
+  assert.equal(await bal(usdc, raise), owe + stray, "raise holds exactly floors + pools + unpaid project shares + buyers' money");
 }
 
 before(async () => {
@@ -109,11 +116,7 @@ before(async () => {
   for (let i = 0; i < 120; i++) { try { await pub.getChainId(); break; } catch { await new Promise((r) => setTimeout(r, 500)); } }
   for (const a of [deployer, project, project2, ...BUYERS, mover]) await tc.setBalance({ address: a.address, value: parseEther("1000000") });
   usdc = await deploy(Usdc);
-  weth = await deploy(Weth);
-  factory = await deploy(Factory);
-  npm = await deploy(NPM, [factory, weth, deployer.address]);
-  trader = await deploy(Trader);
-  raise = await deploy(Raise, [usdc, factory, npm]);
+  raise = await deploy(Raise, [usdc]);
 });
 after(() => { try { process.kill(-node.pid); } catch {} console.log("gas", JSON.stringify(Object.fromEntries(Object.entries(gas).map(([k, v]) => [k, Number(v)])))); });
 
@@ -129,6 +132,7 @@ test("opening a raise checks its terms", async () => {
     ["A", "X", 1_000n * D, 2_000n * D, 0n, 0n, 15n * DAY, project.address], // too long
     ["A", "X", 1_000n * D, 2_000n * D, 0n, t + 31n * DAY, DAY, project.address], // starts too far ahead
     ["A", "X", 1_000n * D, 2_000n * D, 0n, 0n, DAY, "0x0000000000000000000000000000000000000000"], // no project
+    ["A", "X", 1_000n * D, 2_000n * D, 0n, 0n, DAY, raise], // the project share paid to LatchRaise itself (review 28 N-5)
   ];
   for (const args of bad) await reverts(deployer, raise, Raise.abi, "create", args, "BadTerms");
 });
@@ -142,7 +146,7 @@ test("a raise under its minimum refunds every buyer in full", async () => {
   await reverts(alice, raise, Raise.abi, "refund", [id], "TooEarly");
   await tick(DAY);
   await reverts(alice, raise, Raise.abi, "contribute", [id, 1n], "NotOpen"); // ended
-  await reverts(alice, raise, Raise.abi, "close", [id, "0x" + "00".repeat(32)], "BelowMinimum");
+  await reverts(alice, raise, Raise.abi, "close", [id], "BelowMinimum");
   await solvent();
   for (const [a, amt] of [[alice, 1_500n * D], [bob, 2_000n * D]]) {
     const b0 = await bal(usdc, a);
@@ -176,32 +180,29 @@ test("closing creates the token, seeds the pool at $0.001, funds the floor and s
   await buy(bob, id, 30_000n * D);
   await buy(carol, id, 20_000n * D);
   await buy(dave, id, 10_000n * D); // reaches the maximum
-  await send(mover, raise, Raise.abi, "close", [id, keccak256("0x01")]);
+  const rc = await send(mover, raise, Raise.abi, "close", [id]);
   const r = await info(id);
   assert.equal(r.state, 2);
   const token = r.token;
   main = { id, token };
-  // supply: 100M for buyers + 25M for the pool, less pool rounding burned
+  // supply: 100M for buyers + 25M for the pool, exactly
   const supply = await read(token, ERC20, "totalSupply");
-  assert.ok(supply <= 125_000_000n * E && supply > 125_000_000n * E - 10n ** 12n, `supply ${supply}`);
+  assert.equal(supply, 125_000_000n * E);
+  const ev = rc.logs.filter((l) => lc(l.address) === lc(raise)).map((l) => { try { return decodeEventLog({ abi: Raise.abi, ...l }); } catch { return null; } }).find((e) => e?.eventName === "Closed");
+  assert.equal(ev.args.supply, supply, "Closed reports the supply");
   assert.equal(lc(await read(token, Tok.abi, "raise")), lc(raise));
   assert.equal(await read(token, Tok.abi, "raiseId"), id);
-  // floor: $50,000 plus pool rounding; project: $25,000
-  const floor = await R("floorOf", [token]);
-  assert.ok(floor >= 50_000n * D && floor < 50_000n * D + 10n, `floor ${floor}`);
+  // floor: $50,000; project: $25,000
+  assert.equal(await R("floorOf", [token]), 50_000n * D);
   assert.equal(r.projectTotal, 25_000n * D);
-  // the pool trades at $0.001 and holds $25,000 and 25M tokens
-  const pool = await poolOf(token);
-  const [sp] = await read(pool, PoolArt.abi, "slot0");
-  const tokenFirst = lc(token) < lc(usdc);
-  const price = tokenFirst ? Number(sp) ** 2 / 2 ** 192 * 1e12 : 2 ** 192 / Number(sp) ** 2 * 1e12; // USDC per whole token
-  assert.ok(Math.abs(price - 0.001) < 1e-9, `pool price ${price}`);
-  assert.ok((await bal(usdc, pool)) > 25_000n * D - 10n);
-  assert.ok((await bal(token, pool)) > 25_000_000n * E - 10n ** 12n);
+  // the pool holds $25,000 and 25M tokens and trades at $0.001
+  const p = await pool(token);
+  assert.equal(p.u, 25_000n * D);
+  assert.equal(p.t, 25_000_000n * E);
+  assert.equal(await R("poolPrice", [token]), 1_000n, "pool price $0.001 (USDC base units per whole token)");
   // floor per token: $50,000 / 125M = $0.0004
-  const fp = await R("floorPrice", [token]);
-  assert.ok(fp >= 400n && fp <= 401n, `floor price ${fp}`); // USDC base units per whole token
-  await reverts(mover, raise, Raise.abi, "close", [id, keccak256("0x02")], "NotOpen");
+  assert.equal(await R("floorPrice", [token]), 400n);
+  await reverts(mover, raise, Raise.abi, "close", [id], "NotOpen");
   await solvent();
 });
 
@@ -234,19 +235,85 @@ test("redeeming pays floor x tokens / supply less 3%, burns the tokens and raise
   await solvent();
 });
 
-test("pool fees go to the floor: USDC added, tokens burned", async () => {
-  const { id, token } = main;
-  const fp0 = await R("floorPrice", [token]), floor0 = await R("floorOf", [token]), supply0 = await read(token, ERC20, "totalSupply");
-  await buyPool(erin, token, 20_000n * D);
-  await sellPool(erin, token, await bal(token, erin));
-  await buyPool(erin, token, 5_000n * D);
-  await send(mover, raise, Raise.abi, "collect", [id]);
-  const floor1 = await R("floorOf", [token]), supply1 = await read(token, ERC20, "totalSupply");
-  assert.ok(floor1 - floor0 >= 240n * D, `USDC fees reach the floor: ${floor1 - floor0}`); // 1% of $25,000 bought in USDC, less rounding
-  assert.ok(supply0 - supply1 > 0n, "the token side of the fees is burned");
+test("every trade's 1% goes to the floor: a buy's fee as USDC, a sell's fee as burned tokens", async () => {
+  const { token } = main;
+  const floor0 = await R("floorOf", [token]), supply0 = await read(token, ERC20, "totalSupply"), fp0 = await R("floorPrice", [token]);
+  const p0 = await pool(token);
+  // a buy of $20,000: $200 to the floor, $19,800 trades against the pool
+  const [q, fee] = await R("buyQuote", [token, 20_000n * D]);
+  assert.equal(fee, 200n * D);
+  assert.equal(q, (p0.t * 19_800n * D) / (p0.u + 19_800n * D));
+  const got = await buyPool(erin, token, 20_000n * D);
+  assert.equal(got, q);
+  assert.equal(await bal(token, erin), q);
+  assert.equal((await R("floorOf", [token])) - floor0, 200n * D, "the whole buy fee is in the floor");
+  const p1 = await pool(token);
+  assert.equal(p1.u, p0.u + 19_800n * D);
+  assert.equal(p1.t, p0.t - q);
+  assert.ok(p1.u * p1.t >= p0.u * p0.t, "k doesn't drop");
+  // a sell of everything: 1% of the tokens burned, the rest trades
+  const held = await bal(token, erin);
+  const [qs, fs] = await R("sellQuote", [token, held]);
+  assert.equal(fs, (held + 99n) / 100n, "the fee rounds up");
+  await sellPool(erin, token, held);
+  assert.equal(supply0 - (await read(token, ERC20, "totalSupply")), fs, "the sell fee is burned");
+  assert.equal((await R("floorOf", [token])) - floor0, 200n * D, "a sell doesn't take from the floor");
+  const p2 = await pool(token);
+  assert.equal(p2.u, p1.u - qs);
+  assert.ok(p2.u * p2.t >= p1.u * p1.t, "k doesn't drop");
+  assert.ok(p2.u > p0.u && p2.t < p0.t, "after a round trip the pool keeps the USDC the burned sell fee would have taken out");
   assert.ok((await R("floorPrice", [token])) > fp0, "the floor per token rises");
-  await send(mover, raise, Raise.abi, "collect", [id]); // nothing new: a no-op, not a revert
-  await reverts(mover, raise, Raise.abi, "collect", [1n], "NotClosed");
+  await solvent();
+});
+
+test("trading checks its limits", async () => {
+  const { token } = main;
+  await send(deployer, usdc, Usdc.abi, "mint", [erin.address, 1_000n * D]);
+  await send(erin, usdc, ERC20, "approve", [raise, 1_000n * D]);
+  const [q] = await R("buyQuote", [token, 1_000n * D]);
+  await reverts(erin, raise, Raise.abi, "buy", [token, 1_000n * D, q + 1n, erin.address, FAR], "Slippage");
+  await reverts(erin, raise, Raise.abi, "buy", [token, 1_000n * D, 0n, erin.address, (await now()) - 1n], "Expired");
+  await reverts(erin, raise, Raise.abi, "buy", [token, 0n, 0n, erin.address, FAR], "NothingToDo");
+  await reverts(erin, raise, Raise.abi, "buy", [token, 1_000n * D, 0n, raise, FAR], "BadTerms");
+  await reverts(erin, raise, Raise.abi, "buy", [token, 1_000n * D, 0n, "0x0000000000000000000000000000000000000000", FAR], "BadTerms");
+  await reverts(erin, raise, Raise.abi, "buy", [usdc, 1_000n * D, 0n, erin.address, FAR], "UnknownToken");
+  await reverts(erin, raise, Raise.abi, "sell", [usdc, 1n, 0n, erin.address, FAR], "UnknownToken");
+  await reverts(erin, raise, Raise.abi, "buy", [token, 1n, 0n, erin.address, FAR], "Slippage"); // 1 base unit is all fee
+  // a buy can send the tokens to someone else
+  await send(erin, raise, Raise.abi, "buy", [token, 1_000n * D, q, dave.address, FAR]);
+  const d0 = await bal(token, dave);
+  assert.ok(d0 >= q);
+  // dust sells pay the fee too: 1 base unit of token is all fee and is refused
+  await send(dave, token, ERC20, "approve", [raise, MAXU]);
+  await reverts(dave, raise, Raise.abi, "sell", [token, 1n, 0n, dave.address, FAR], "Slippage");
+  // USDC and tokens sent to LatchRaise directly change no pool and no floor
+  const p0 = await pool(token), f0 = await R("floorOf", [token]);
+  await send(deployer, usdc, Usdc.abi, "mint", [raise, 777n]);
+  stray += 777n;
+  await send(dave, token, ERC20, "transfer", [raise, 5n * E]);
+  book[Number(main.id)].strayTokens = (book[Number(main.id)].strayTokens ?? 0n) + 5n * E;
+  const p1 = await pool(token);
+  assert.equal(p1.u, p0.u); assert.equal(p1.t, p0.t); assert.equal(await R("floorOf", [token]), f0);
+  await solvent();
+});
+
+test("when the pool trades under the floor, buying and redeeming pays, and lifts the pool back", async () => {
+  // a fresh raise; holders sell the pool down below the floor's redeem value
+  const id = await open({ soft: 1_000n * D, hard: 10_000n * D });
+  await buy(alice, id, 5_000n * D); await buy(bob, id, 5_000n * D);
+  await send(mover, raise, Raise.abi, "close", [id]);
+  const { token } = await info(id);
+  for (const a of [alice, bob]) { await send(a, raise, Raise.abi, "claim", [id]); await sellPool(a, token, await bal(token, a)); }
+  const fp = await R("floorPrice", [token]), pp = await R("poolPrice", [token]);
+  assert.ok(pp < fp, `pool ${pp} under floor ${fp}`);
+  // an arbitrageur buys $100 of tokens and redeems them for more than $100
+  const got = await buyPool(erin, token, 100n * D);
+  const q = await R("redeemQuote", [token, got]);
+  assert.ok(q > 100n * D, `redeem pays ${q}`);
+  await send(erin, token, ERC20, "approve", [raise, got]);
+  await send(erin, raise, Raise.abi, "redeem", [token, got, q]);
+  assert.ok((await R("poolPrice", [token])) > pp, "the buy lifted the pool's price");
+  assert.ok((await R("floorPrice", [token])) >= fp, "the floor per token didn't drop");
   await solvent();
 });
 
@@ -261,7 +328,16 @@ test("the project's share is released evenly over 90 days, to its address only",
   await send(project, raise, Raise.abi, "claimProject", [id]);
   near(await bal(usdc, project), 12_500n * D, 50_000n, "paid half");
   await reverts(project, raise, Raise.abi, "moveProject", [id, "0x0000000000000000000000000000000000000000"], "BadTerms");
-  await send(project, raise, Raise.abi, "moveProject", [id, project2.address]);
+  await reverts(project, raise, Raise.abi, "moveProject", [id, raise], "BadTerms");
+  // a move takes two steps: the new address has to accept it (review 28 N-5)
+  await send(project, raise, Raise.abi, "moveProject", [id, alice.address]);
+  await send(project, raise, Raise.abi, "moveProject", [id, project2.address]); // replaces the waiting address
+  await reverts(alice, raise, Raise.abi, "acceptProject", [id], "NotProject");
+  await reverts(project2, raise, Raise.abi, "claimProject", [id], "NotProject");
+  assert.equal((await R("pendingProject", [id])).toLowerCase(), project2.address.toLowerCase());
+  await send(project2, raise, Raise.abi, "acceptProject", [id]);
+  assert.equal(await R("pendingProject", [id]), "0x0000000000000000000000000000000000000000");
+  await reverts(project2, raise, Raise.abi, "acceptProject", [id], "NotProject");
   await reverts(project, raise, Raise.abi, "claimProject", [id], "NotProject");
   await tick(60n * DAY);
   assert.equal(await R("released", [id]), 25_000n * D);
@@ -278,76 +354,29 @@ test("a raise that reached its minimum but wasn't closed within 30 days refunds 
   await tick(DAY);
   await reverts(alice, raise, Raise.abi, "refund", [id], "TooEarly");
   await tick(30n * DAY + 1n);
-  await reverts(mover, raise, Raise.abi, "close", [id, keccak256("0x01")], "TooLate");
+  await reverts(mover, raise, Raise.abi, "close", [id], "TooLate");
   const b0 = await bal(usdc, alice);
   await send(alice, raise, Raise.abi, "refund", [id]);
   assert.equal((await bal(usdc, alice)) - b0, 3_000n * D);
   await solvent();
 });
 
-test("a pool made in advance at the token's address only makes the closer pick another salt", async () => {
-  const id = await open({ soft: 1_000n * D, hard: 2_000n * D });
-  await buy(bob, id, 2_000n * D);
-  const r = await info(id);
-  const supply = (2_000n * D + 500n * D) * PER;
-  const salt = keccak256("0xbad0");
-  const predicted = getContractAddress({ opcode: "CREATE2", from: raise, salt: keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "address" }, { type: "bytes32" }], [id, mover.address, salt])), bytecode: encodeDeployData({ abi: Tok.abi, bytecode: Tok.bytecode, args: [r.name, r.symbol, supply, id] }) });
-  await send(erin, factory, Factory.abi, "createPool", [predicted, usdc, 10000]);
-  await reverts(mover, raise, Raise.abi, "close", [id, salt], "PoolTaken");
-  await send(mover, raise, Raise.abi, "close", [id, keccak256("0x600d")]);
-  assert.equal((await info(id)).state, 2);
-  assert.notEqual(lc((await info(id)).token), lc(predicted));
-  await send(bob, raise, Raise.abi, "claim", [id]);
-  await solvent();
-});
-
-test("the pool starts at $0.001 whichever way the token sorts against USDC", async () => {
-  for (const wantFirst of [true, false]) {
-    const id = await open({ soft: 1_000n * D, hard: 1_000n * D });
-    await buy(carol, id, 1_000n * D);
-    const r = await info(id), supply = (1_000n * D + 250n * D) * PER;
-    const code = encodeDeployData({ abi: Tok.abi, bytecode: Tok.bytecode, args: [r.name, r.symbol, supply, id] });
-    let salt;
-    for (let i = 0; i < 100_000 && !salt; i++) {
-      const s = keccak256(`0x${i.toString(16).padStart(8, "0")}`);
-      const at = getContractAddress({ opcode: "CREATE2", from: raise, salt: keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "address" }, { type: "bytes32" }], [id, mover.address, s])), bytecode: code });
-      if ((lc(at) < lc(usdc)) === wantFirst) salt = s;
-    }
-    assert.ok(salt, `found a salt that puts the token ${wantFirst ? "first" : "second"} (usdc ${usdc})`);
-    await send(mover, raise, Raise.abi, "close", [id, salt]);
-    const { token } = await info(id);
-    assert.equal(lc(token) < lc(usdc), wantFirst);
-    const [sp] = await read(await poolOf(token), PoolArt.abi, "slot0");
-    const price = wantFirst ? Number(sp) ** 2 / 2 ** 192 * 1e12 : 2 ** 192 / Number(sp) ** 2 * 1e12;
-    assert.ok(Math.abs(price - 0.001) < 1e-9, `token ${wantFirst ? "first" : "second"}: pool price ${price}`);
-    const fp = await R("floorPrice", [token]);
-    assert.ok(fp >= 400n && fp <= 401n, `floor price ${fp}`);
-    await send(carol, raise, Raise.abi, "claim", [id]);
-    // a round trip through the pool and a redeem work this way round too
-    await buyPool(erin, token, 100n * D);
-    await sellPool(erin, token, await bal(token, erin));
-    await send(mover, raise, Raise.abi, "collect", [id]);
-    assert.ok((await R("floorPrice", [token])) > fp, "fees raise the floor per token");
-  }
-  await solvent();
-});
-
-test("only the position manager can send the raise an NFT", async () => {
-  await reverts(alice, raise, Raise.abi, "onERC721Received", [alice.address, alice.address, 1n, "0x"], "NotPositions");
-});
-
-// a seeded random run: buys and sells on the pool, redeems of random sizes, fee collections, project claims.
-// After every step: the floor per token never drops, and the contract holds exactly what it owes.
+// a seeded random run: buys and sells on the pool, redeems of random sizes, project claims.
+// After every step: the floor per token never drops, the pool's k never drops, and the contract holds exactly what it owes.
 test("random run: the floor per token never drops and the contract always holds what it owes", async () => {
   let seed = 7;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const id = await open({ soft: 1_000n * D, hard: 60_000n * D });
   for (const a of BUYERS) await buy(a, id, BigInt(Math.floor(2_000 + rnd() * 10_000)) * D);
   await tick(DAY);
-  await send(mover, raise, Raise.abi, "close", [id, keccak256("0x07")]);
+  await send(mover, raise, Raise.abi, "close", [id]);
   const { token } = await info(id);
   for (const a of BUYERS) await send(a, raise, Raise.abi, "claim", [id]);
   let fp = await R("floorPrice", [token]);
+  // exact check, by cross-multiplying, so a drop smaller than floorPrice's rounding is caught too (review 28 N-6)
+  const fs = async () => [await R("floorOf", [token]), await read(token, ERC20, "totalSupply")];
+  let [F, S] = await fs();
+  let K = await pool(token).then((p) => p.u * p.t);
   const steps = Number(process.env.STEPS || 120);
   for (let s = 0; s < steps; s++) {
     const a = BUYERS[Math.floor(rnd() * BUYERS.length)], k = rnd();
@@ -358,11 +387,17 @@ test("random run: the floor per token never drops and the contract always holds 
       const amt = (held * BigInt(Math.floor(1 + rnd() * 100))) / 100n;
       const q = await R("redeemQuote", [token, amt]);
       if (q > 0n) { await send(a, token, ERC20, "approve", [raise, amt]); await send(a, raise, Raise.abi, "redeem", [token, amt, q]); }
-    } else if (k < 0.95) await send(mover, raise, Raise.abi, "collect", [id]);
+    } else if (k < 0.95) await buyPool(BUYERS[Math.floor(rnd() * BUYERS.length)], token, BigInt(200 + Math.floor(rnd() * 999_800))); // small buys, under $1
     else { await tick(7n * DAY); if ((await R("released", [id])) > (await info(id)).projectPaid) await send(project, raise, Raise.abi, "claimProject", [id]); }
     const fp1 = await R("floorPrice", [token]);
     assert.ok(fp1 >= fp, `step ${s}: floor per token dropped ${fp} -> ${fp1}`);
     fp = fp1;
+    const [F1, S1] = await fs();
+    assert.ok(F1 * S >= F * S1, `step ${s}: floor per token dropped (exact) ${F}/${S} -> ${F1}/${S1}`);
+    [F, S] = [F1, S1];
+    const K1 = await pool(token).then((p) => p.u * p.t);
+    assert.ok(K1 >= K, `step ${s}: the pool's k dropped`);
+    K = K1;
     if (s % 10 === 9) await solvent();
   }
   await solvent();

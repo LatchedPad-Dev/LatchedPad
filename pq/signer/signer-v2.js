@@ -144,8 +144,10 @@ $("check").onclick = async () => {
 };
 
 // ── 4. sign ──────────────────────────────────────────────────────────────────
-const FORMS = ["hype", "erc20", "buy", "exit", "sethot", "claim", "bounty", "rotate"];
-const FORM_OF = { hype: "hype", erc20: "erc20", buy: "buy", exit: "exit", sethot: "sethot", ack: "claim", dispute: "claim", bounty: "bounty", rotate: "rotate" };
+const FORMS = ["hype", "erc20", "buy", "exit", "sethot", "claim", "bounty", "rotate", "redeem", "lock", "borrow", "unlock", "steward", "propose", "allysign"];
+const FORM_OF = { hype: "hype", erc20: "erc20", buy: "buy", exit: "exit", sethot: "sethot", ack: "claim", dispute: "claim", bounty: "bounty", rotate: "rotate",
+  redeem: "redeem", lock: "lock", borrow: "borrow", unlock: "unlock", steward: "steward", propose: "propose", allysign: "allysign" };
+const num = (id, what) => { const v = $(id).value.trim(); if (!/^\d+(\.\d+)?$/.test(v)) throw new Error(`Type ${what} as a plain number.`); return v; };
 $("kind").onchange = () => { for (const f of FORMS) show("f-" + f, FORM_OF[$("kind").value] === f); };
 function action(kindName) {
   const K2 = S.KIND, P = S.payload;
@@ -159,6 +161,23 @@ function action(kindName) {
       const hours = Math.min(24, Math.max(0.1, Number($("hours").value)));
       return [K2.BUY_CURVE, P.buyCurve(ver, getAddress($("u-token").value.trim()), null, parseEther(out), parseEther(max), Math.floor(Date.now() / 1000) + Math.round(hours * 3600))];
     }
+    case "redeem": return [K2.HUB_REDEEM, P.hubRedeem(getAddress($("d-token").value.trim()), parseEther(num("d-amt", "the coins to redeem")), parseEther(num("d-min", "the least HYPE to accept")))];
+    case "lock": {
+      const days = Number($("l-days").value);
+      if (!(days >= 7 && days <= 365)) throw new Error("A lock lasts 7 to 365 days.");
+      return [K2.LOCK, P.lock(getAddress($("l-token").value.trim()), parseEther(num("l-amt", "the coins to lock")), Math.round(days * 86400))];
+    }
+    case "borrow": return [K2.LOCK_BORROW, P.lockBorrow(BigInt($("o-id").value.trim()), parseEther(num("o-amt", "the HYPE to borrow")))];
+    case "unlock": return [K2.LOCK_WITHDRAW, P.lockWithdraw(BigInt($("w-id").value.trim()), vault)];
+    case "steward": return [K2.HUB_SET_STEWARD, P.hubSetSteward(getAddress($("st-token").value.trim()), getAddress($("st-to").value.trim()))];
+    case "propose": {
+      const members = lines($("a-members").value).map((a) => getAddress(a));
+      if (members.length < 2 || members.length > 5) throw new Error("An alliance has 2 to 5 coins.");
+      const bps = Math.round(Number($("a-burn").value) * 100);
+      if (!(bps >= 0 && bps <= 10000)) throw new Error("The burned share is a percentage from 0 to 100.");
+      return [K2.ALLIANCE_PROPOSE, P.alliancePropose(members, bps)];
+    }
+    case "allysign": return [K2.ALLIANCE_SIGN, P.allianceSign(BigInt($("g-id").value.trim()), getAddress($("g-token").value.trim()))];
     case "exit": return [K2.EXIT, P.exit(getAddress($("x-to").value.trim()), lines($("x-tokens").value).map((a) => getAddress(a)), lines($("x-locks").value).map(BigInt))];
     case "sethot": {
       if (Pol.committed) throw new Error("A COMMITTED vault has no hot key.");

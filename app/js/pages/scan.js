@@ -10,6 +10,7 @@ import { wallet, fmtNum, short, ago } from "../chain.js";
 import { explorer, SCAN_API } from "../config.js";
 import { sigil } from "../art.js";
 import { hackTag } from "../hackathon.js";
+import { latcherFeed } from "../latcher.js";
 import { getAddress, toHex } from "viem";
 
 await chrome("scan");
@@ -224,6 +225,11 @@ async function coinView(addr) {
   $("c-kind").insertAdjacentHTML("afterend", hkTag(c.address));
   $("c-addr").innerHTML = `<a href="${explorer("address", c.address)}" target="_blank" rel="noopener">${c.address}</a>`;
   $("c-trade").href = `coin.html?c=${c.address}`;
+  latcherFeed({ address: c.address }).then((f) => {
+    if (!f) return;
+    $("c-ltc").hidden = false;
+    $("c-ltc-l").innerHTML = f.reports.slice(0, 8).map((x) => `<li><b>${esc(x.title)}</b> ${esc(x.detail || "")} <small>${esc(x.at.replace("T", " ").slice(0, 16))} UTC${x.tx ? ` · <a href="${explorer("tx", x.tx)}" target="_blank" rel="noopener">tx</a>` : ""} · ${x.check.ok ? "signature valid" : `not checked: ${esc(x.check.why)}`}</small></li>`).join("") || `<li class="empty">Nothing to report yet.</li>`;
+  }).catch(() => {});
   $("c-unit").textContent = c.quoteSymbol;
   imageOf(c).then((img) => ($("c-av").innerHTML = avatar(c, img)));
   const paintSummary = (c) => {

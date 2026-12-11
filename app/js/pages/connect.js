@@ -11,6 +11,8 @@ const E = 10n ** 18n;
 const hype = (v, d = 4) => `${fmtNum(v, d)} HYPE`;
 const price = (v) => (v === 0n ? "—" : `${fmtNum(v, 12)} HYPE`);
 
+// new connections go to Hub v2 once it is live; tokens already on the first Hub stay there
+if (hub.HUB2 && !(await hub.hubLive(hub.HUB2))) hub.useHub(hub.HUB1);
 if (!(await hub.hubLive())) {
   notice("The Hub goes live on Elysium shortly. This page switches on by itself the moment it does.");
   $("index").hidden = false;
@@ -39,25 +41,44 @@ async function act(btn, fn, okMsg) {
 }
 
 const param = new URLSearchParams(location.search).get("t");
-let T = null, M = null, V = null;
+const preferHub = Number(new URLSearchParams(location.search).get("hub")) || 0; // a link to a coin on both Hubs names one
+let T = null, M = null, V = null, ON = [];
 
 // ── the index: connected tokens and connecting a new one ───────────────────
 async function index() {
   $("index").hidden = false;
-  const list = await hub.connected().catch(() => []);
+  const top = hub.H, hubs = [hub.H, ...(hub.H === hub.HUB2 && hub.HUB1 ? [hub.HUB1] : [])];
+  const list = (await Promise.all(hubs.map((h) => hub.connected(h).catch(() => [])))).flat();
+  if (hub.H.v2) $("ct-sub").textContent = "Paste the token's address. A coin launched on Latch v6 and paired with HYPE connects with its own launch pool, or with its curve if only vaults can hold it, and anyone can connect it (its Latcher does). Coins of Latch's v4 and v5 launchers connect to the first Hub. Any other token is connected by the creator it records, who picks its HYPE pool on Uniswap v3 or Montra and becomes its steward.";
   $("tokens").innerHTML = list.length
-    ? list.map((t) => `<li style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline"><a href="connect.html?t=${t.address}" class="font-serif text-2xl leading-tight">${esc(t.name)} <span class="font-mono text-sm text-fg-2">$${esc(t.symbol)}</span></a><span class="font-mono text-xs text-fg-2">floor ${price(t.floor)} · pool ${price(t.spot)}</span></li>`).join("")
+    ? list.map((t) => `<li style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline"><a href="connect.html?t=${t.address}${hub.HUB2 ? `&hub=${t.hub.v2 ? 2 : 1}` : ""}" class="font-serif text-2xl leading-tight">${esc(t.name)} <span class="font-mono text-sm text-fg-2">$${esc(t.symbol)}</span></a><span class="font-mono text-xs text-fg-2">${t.hub.v2 ? "Hub v2 · " : hub.HUB2 ? "first Hub · " : ""}floor ${price(t.floor)} · ${t.coin.kind === 3 ? "curve" : "pool"} ${price(t.spot)}</span></li>`).join("")
     : `<li class="hint">Nothing connected yet. Paste a token's address to connect the first.</li>`;
   let pools = [];
   const input = $("ct-addr");
   input.addEventListener("input", async () => {
     $("ct-go").disabled = true; $("ct-pool-f").hidden = true; $("ct-info").innerHTML = "";
+    hub.useHub(top);
     let a; try { a = getAddress(input.value.trim()); } catch { return; }
     $("ct-info").innerHTML = "<div><span>Reading Elysium…</span></div>";
-    const [m, imported, steward, found] = await Promise.all([hub.meta(a), hub.isImported(a), hub.recordedCreator(a), hub.findPools(a)]);
-    if (imported) { $("ct-info").innerHTML = `<div><span>${esc(m.name)} ($${esc(m.symbol)})</span><b><a href="connect.html?t=${a}">already connected: open it</a></b></div>`; return; }
-    pools = found;
+    const [m, onHub, steward, found, lc] = await Promise.all([hub.meta(a), hub.hubOf(a), hub.recordedCreator(a), hub.findPools(a), hub.latchCoin(a)]);
+    if (onHub) { $("ct-info").innerHTML = `<div><span>${esc(m.name)} ($${esc(m.symbol)})</span><b><a href="connect.html?t=${a}">already connected: open it</a></b></div>`; return; }
     const mine = wallet.account && steward.toLowerCase() === wallet.account.toLowerCase();
+    // a coin of the v4 or v5 launcher exempts the first Hub's contracts, not Hub v2's: it connects to the first Hub
+    if (hub.H.v2 && lc.latch && !lc.v2) {
+      if (!hub.HUB1) { $("ct-info").innerHTML = `<p class="hint">${esc(m.name)} was launched on Latch v4 or v5. Its rules name the first Hub's contracts, so Hub v2 can't take it.</p>`; return; }
+      hub.useHub(hub.HUB1);
+    }
+    if (hub.H.v2 && lc.latch && (lc.hypePaired || lc.vaultsOnly)) { // Hub v2: a Latch coin connects with its own launch market, by anyone
+      pools = [{ kind: "latch" }];
+      $("ct-info").innerHTML = `<div><span>Token</span><b>${esc(m.name)} ($${esc(m.symbol)})</b></div>
+        <div><span>Launched on</span><b>Latch</b></div>
+        <div><span>Connects with</span><b>${lc.vaultsOnly ? "its curve (only vaults can hold this coin)" : "its own launch pool"}</b></div>
+        <div><span>Steward</span><b>${steward === zeroAddress ? "none" : `${short(steward)}${mine ? " (you)" : ""}`}</b></div>`;
+      $("ct-go").disabled = false;
+      $("ct-go").textContent = "Connect";
+      return;
+    }
+    pools = found;
     $("ct-info").innerHTML = `<div><span>Token</span><b>${esc(m.name)} ($${esc(m.symbol)})</b></div>
       <div><span>Steward</span><b>${steward === zeroAddress ? "none recorded: anyone can connect it" : `${short(steward)}${mine ? " (you)" : ""}`}</b></div>
       <div><span>HYPE pools found</span><b>${pools.length || "none"}</b></div>`;
@@ -65,14 +86,17 @@ async function index() {
     $("ct-pool").innerHTML = pools.map((p, i) => `<option value="${i}">${esc(p.label)}${p.depth != null ? ` · ${fmtNum(p.depth, 2)} HYPE deep` : ""}</option>`).join("");
     $("ct-pool-f").hidden = false;
     $("ct-go").disabled = false;
+    if (hub.H.v2 && steward === zeroAddress) { $("ct-info").insertAdjacentHTML("beforeend", `<p class="hint">Hub v2 connects a token from outside Latch only from the creator it records, and this one records none.</p>`); $("ct-go").disabled = true; return; }
+    if (!hub.H.v2 && lc.latch) $("ct-info").insertAdjacentHTML("beforeend", `<p class="hint">Launched on Latch v4 or v5: it connects to the first Hub, whose contracts its rules name.</p>`);
+    if (hub.H.v2) $("ct-info").insertAdjacentHTML("beforeend", `<p class="hint">Hub v2's prices, buybacks and alliance buys for this token come from the pool its creator picks here.</p>`);
     $("ct-go").textContent = steward !== zeroAddress && !mine ? "Connect (only its steward can)" : "Connect";
   });
   $("ct-go").addEventListener("click", async () => {
     const a = getAddress(input.value.trim());
-    const p = pools[Number($("ct-pool").value)];
+    const p = pools.length === 1 && pools[0].kind === "latch" ? pools[0] : pools[Number($("ct-pool").value)];
     const step = steps($("ct-steps"), ["Connect on chain"]);
     step("Connect on chain");
-    try { await hub.importToken(a, p); step(""); toast("Connected"); location.href = `connect.html?t=${a}`; }
+    try { await hub.importToken(a, p); step(""); toast("Connected"); location.href = `connect.html?t=${a}${hub.HUB2 ? `&hub=${hub.H.v2 ? 2 : 1}` : ""}`; }
     catch (e) { toast(explain(e), true); $("ct-steps").innerHTML = ""; }
   });
 }
@@ -82,7 +106,7 @@ async function refresh() {
   [M, V] = await Promise.all([hub.meta(T), hub.vault(T)]);
   const c = V.coin, U = `$${M.symbol}`;
   document.title = `${M.name} (${U}) · Connect · Latch`;
-  $("kick").textContent = `${U} · connected to the Hub · Elysium`;
+  $("kick").textContent = `${U} · connected to ${hub.H.v2 ? "Hub v2" : "the Hub"} · Elysium`;
   $("title").textContent = M.name;
   $("sub").innerHTML = `Supply ${fmtNum(scaled(M.supply, M.decimals))} · <a href="${explorer("address", T)}" target="_blank" rel="noopener">${short(T)} ↗︎</a>${c.kind === 1 ? ` · <a href="https://dexscreener.com/elysium/${c.pool.toLowerCase()}" target="_blank" rel="noopener">DexScreener ↗︎</a>` : ""}`;
   $("stats").hidden = false;
@@ -93,7 +117,6 @@ async function refresh() {
   $("st-burned").textContent = `${fmtNum(scaled(c.burned, M.decimals))} ${U}`;
   for (const id of ["lk-unit", "rd-unit"]) $(id).textContent = U;
   $("fl-p").textContent = closed ? "closed: the supply grew after connecting" : price(V.floor);
-  $("rd-go").disabled = closed;
   $("fl-t").textContent = hype(c.floor);
   $("fl-l").textContent = hype(c.floorLent);
   $("fl-s").textContent = price(V.spot);
@@ -104,9 +127,21 @@ async function refresh() {
   $("bb-bought").textContent = `${fmtNum(scaled(c.boughtTokens, M.decimals))} ${U} for ${hype(c.boughtHype)}`;
   $("ab-addr").innerHTML = `<a href="${explorer("address", T)}" target="_blank" rel="noopener">${short(T)}</a>`;
   $("ab-steward").textContent = c.steward === zeroAddress ? "none" : short(c.steward);
-  $("ab-pool").textContent = c.kind === 1 ? `Uniswap v3 ${short(c.pool)}` : "Montra · Uniswap v4";
+  $("ab-pool").textContent = c.kind === 1 ? `Uniswap v3 ${short(c.pool)}` : c.kind === 3 ? "its curve on Latch v6" : "Montra · Uniswap v4";
+  const other = ON.find((h) => h !== hub.H);
+  $("ab-hub").innerHTML = `${hub.H.v2 ? "Hub v2" : hub.HUB2 ? "the first Hub" : "the Hub"} · <a href="${explorer("address", hub.H.hub)}" target="_blank" rel="noopener">${short(hub.H.hub)}</a>${other ? ` · also on ${other.v2 ? "Hub v2" : "the first Hub"}: <a href="connect.html?t=${T}&hub=${other.v2 ? 2 : 1}">open it there</a>` : ""}`;
+  // a vaults-only coin: wallets can't hold it or its locks, so locking, redeeming and buying a lock happen from a vault
+  const vo = c.kind === 3;
+  $("vo-note").hidden = !vo;
+  if (vo) $("vo-note").textContent = `Only vaults can hold $${M.symbol} and its locks. Lock it, borrow from the floor, redeem at the floor and end a lock from your vault, with the vault signer page. Anyone can fund it and run its buybacks from here.`;
+  $("lk-go").disabled = vo; $("rd-go").disabled = vo || closed;
+  $("mk").hidden = vo;
+  $("lp").hidden = !hub.H.lend;
+  if (!hub.H.v2) poolNote(c).catch(() => {});
+  else if (c.kind !== 3) hub.latchCoin(T).then((l) => { // Hub v2: say when the token's creator picked its pool
+    $("ab-pool-note").textContent = l.latch && l.hypePaired ? "" : `Its creator connected it with this pool. Hub v2's prices, buybacks and alliance buys for it come from this pool, so they're only as good as its trading.`;
+  }).catch(() => {});
   $("ab-when").textContent = ago(Number(c.imported));
-  poolNote(c).catch(() => {});
   lockQuote(); redeemQuote();
   await Promise.all([paintMine(), paintMarket(), paintAlliance(), paintLend(), paintSteward()]).catch((e) => console.warn(e));
 }
@@ -219,6 +254,7 @@ async function paintAlliance() {
 
 async function paintLend() {
   const l = await hub.lendPool(T, wallet.account);
+  if (!l) return;
   $("lp-assets").textContent = hype(l.assets);
   $("lp-cash").textContent = hype(l.cash);
   $("lp-rate").textContent = `${(l.rate / 100).toFixed(1)}% a year`;
@@ -240,10 +276,11 @@ async function poolNote(c) {
 }
 
 async function paintSteward() {
-  const mine = wallet.account && V.coin.steward.toLowerCase() === wallet.account.toLowerCase();
+  // a coin on its curve keeps it; on Hub v2 a Latch coin keeps its launch market, and moves go only to v3 pools
+  const mine = wallet.account && V.coin.steward.toLowerCase() === wallet.account.toLowerCase() && V.coin.kind !== 3 && !(hub.H.v2 && (await hub.latchCoin(T)).latch);
   $("st-box").hidden = !mine;
   if (!mine) return;
-  const pools = await hub.findPools(T);
+  const pools = (await hub.findPools(T)).filter((p) => !hub.H.v2 || p.kind === "v3");
   $("st-pool").innerHTML = pools.map((p, i) => `<option value="${i}">${esc(p.label)}${p.depth != null ? ` · ${fmtNum(p.depth, 2)} HYPE deep` : ""}</option>`).join("");
   $("st-move").onclick = (ev) => act(ev.target, () => hub.movePool(T, pools[Number($("st-pool").value)]), "Moved to the deeper pool");
 }
@@ -260,10 +297,13 @@ function sliders() {
 
 async function token() {
   try { T = getAddress(param); } catch { notice("That isn't a token address."); await halt(); }
-  if (!(await hub.isImported(T))) {
+  ON = await hub.hubsOf(T);
+  const on = await hub.hubOf(T, preferHub);
+  if (!on) {
     notice(`That token isn't connected yet. <a href="connect.html">Connect it here</a>.`);
     await halt();
   }
+  hub.useHub(on);
   $("body").hidden = false;
   sliders();
   $("lk-amt").addEventListener("input", lockQuote);

@@ -201,6 +201,14 @@ async function writer() {
   await ensureChain();
   return createWalletClient({ account: wallet.account, chain: CHAIN, transport: custom(wallet.provider) });
 }
+/** A plain HYPE payment from the connected wallet (a Latcher gas top-up). */
+export async function sendHype(to, value) {
+  const w = await writer();
+  const hash = await w.sendTransaction({ account: wallet.account, to: getAddress(to), value });
+  const receipt = await pub.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw new Error("The transaction reverted.");
+  return receipt;
+}
 /** Simulate first (so refusals come back as words, before any signature), then send and wait. */
 export async function send(address, abi, functionName, args, value, { gasMargin = false } = {}) {
   const w = await writer();
@@ -217,6 +225,8 @@ export async function send(address, abi, functionName, args, value, { gasMargin 
 const P = (functionName, args = []) => pub.readContract({ address: PAD_ADDRESS, abi: PAD_ABI, functionName, args });
 const PX = (pd, functionName, args = []) => pub.readContract({ address: pd.address, abi: pd.abi, functionName, args });
 const PT = async (token, functionName, args) => PX(await padFor(token), functionName, args);
+/** A read on the pad that launched `token` (Latchers use it). */
+export const padRead = (token, functionName, args = []) => PT(token, functionName, args);
 const T = (address, functionName, args = []) => pub.readContract({ address, abi: TOKEN_ABI, functionName, args });
 
 /** Settings of the pad new coins launch on (Snowball once it's live, else v1). */

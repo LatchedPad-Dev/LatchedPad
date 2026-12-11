@@ -40,7 +40,7 @@
       </section>
     </div>
     <aside>
-      <section class="panel"><h2>Connect one</h2><p class="sub">Paste the token's address. Latch finds its HYPE pools on Uniswap v3 and Montra, and the creator it records, who becomes its steward. Anyone can connect any token, wherever it launched, once. Its steward can move it to a deeper pool later; a token without a steward keeps the pool it was connected with, so pick the deepest.</p>
+      <section class="panel"><h2>Connect one</h2><p class="sub" id="ct-sub">Paste the token's address. Latch finds its HYPE pools on Uniswap v3 and Montra, and the creator it records, who becomes its steward. Anyone can connect any token, wherever it launched, once. Its steward can move it to a deeper pool later; a token without a steward keeps the pool it was connected with, so pick the deepest.</p>
         <label class="amount"><span class="sr">Token address</span><input type="text" id="ct-addr" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
         <div class="quote" id="ct-info"></div>
         <label class="field" id="ct-pool-f" hidden><span>Pool the Hub buys from and prices with</span><select id="ct-pool"></select></label>
@@ -63,6 +63,7 @@
   <!-- one connected token -->
   <div class="wrap grid2" id="body" hidden>
     <div>
+      <p class="hint" id="vo-note" hidden></p>
       <section class="panel" id="lk"><h2>Lock</h2><p class="sub">Lock for 7 days to a year and earn this token's holder rewards, in HYPE (while nothing is locked they go to the floor instead). Longer locks earn more: 1x at 7 days, rising to 2x at a year. You get an NFT for the position, which you can sell at any time.</p>
         <label class="amount"><span class="sr">Amount to lock</span><input type="text" id="lk-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="lk-unit">—</span></label>
         <label class="mt-4 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Lock for</span><output id="lk-days-o" class="text-sm">30 days</output></span><input type="range" id="lk-days" class="mt-1 text-foreground" min="7" max="365" step="1" value="30" aria-label="Lock length, days"></label>
@@ -103,7 +104,7 @@
         <div class="mt-3 grid grid-cols-2 gap-2"><button class="btn ghost" type="button" id="lp-dep">Lend</button><button class="btn ghost" type="button" id="lp-wd">Withdraw all</button></div>
       </section>
       <section class="panel"><h2>About</h2>
-        <div class="sheet" style="position:static"><dl style="margin:0"><dt>Token</dt><dd id="ab-addr">—</dd><dt>Steward</dt><dd id="ab-steward">—</dd><dt>Pool</dt><dd id="ab-pool">—</dd><dt>Connected</dt><dd id="ab-when">—</dd></dl><p class="hint" id="ab-pool-note"></p></div>
+        <div class="sheet" style="position:static"><dl style="margin:0"><dt>Token</dt><dd id="ab-addr">—</dd><dt>Hub</dt><dd id="ab-hub">—</dd><dt>Steward</dt><dd id="ab-steward">—</dd><dt>Pool</dt><dd id="ab-pool">—</dd><dt>Connected</dt><dd id="ab-when">—</dd></dl><p class="hint" id="ab-pool-note"></p></div>
         <div id="st-box" hidden style="margin-top:18px"><p class="hint">You're this token's steward. You can move it to a deeper HYPE pool trading within 5% of its recent price, once a week. Its price history carries on.</p>
           <label class="field" style="margin-top:8px"><span>Move to</span><select id="st-pool"></select></label>
           <button class="btn ghost wide" type="button" id="st-move" style="margin-top:8px">Move pool</button></div>

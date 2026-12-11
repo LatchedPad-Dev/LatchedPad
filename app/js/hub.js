@@ -1,11 +1,22 @@
 // The Latch Hub on Elysium (Connect): importing tokens, vault deposits, the Rising Floor, locks, the lock marketplace,
 // loans, the lender pool and alliances. Reads go through chain.js's Multicall3 client; writes simulate first.
+// Two Hubs: the first (any token, any pool, lender loans; coins of the v4 and v5 launchers) and Hub v2 (with v6: v6 coins
+// connect with their own launch pool or curve, hourly prices from the pool's 30-minute average, floor loans only).
+// useHub() picks the one in use.
 import { pub, send, wallet, ERC20_ABI, zeroAddress, getAddress, WHYPE } from "./chain.js";
-import { HUB_ADDR, MONTRA, UNI_ADDR as UNI } from "./config.js";
-import { HUB_ABI, LOCKS_ABI, LEND_ABI, ALLIANCES_ABI } from "./hub-abi.js";
+import { HUB_ADDR, HUB2_ADDR, MONTRA, UNI_ADDR as UNI } from "./config.js";
+import { HUB_ABI as HUB1_ABI, LOCKS_ABI as LOCKS1_ABI, LEND_ABI, ALLIANCES_ABI as ALLIANCES1_ABI } from "./hub-abi.js";
+import { HUB2_ABI, LOCKS2_ABI, ALLIANCES2_ABI } from "./hub2-abi.js";
 import { keccak256, encodeAbiParameters, parseAbiItem } from "viem";
 
-export const H = HUB_ADDR;
+export const HUB1 = HUB_ADDR, HUB2 = HUB2_ADDR;
+export let H = HUB2 || HUB1;
+let HUB_ABI = H?.v2 ? HUB2_ABI : HUB1_ABI, LOCKS_ABI = H?.v2 ? LOCKS2_ABI : LOCKS1_ABI, ALLIANCES_ABI = H?.v2 ? ALLIANCES2_ABI : ALLIANCES1_ABI;
+/** Points every call below at `h` (HUB1 or HUB2). */
+export function useHub(h) {
+  H = h;
+  [HUB_ABI, LOCKS_ABI, ALLIANCES_ABI] = h?.v2 ? [HUB2_ABI, LOCKS2_ABI, ALLIANCES2_ABI] : [HUB1_ABI, LOCKS1_ABI, ALLIANCES1_ABI];
+}
 const R = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
 const hub = (fn, args) => R(H.hub, HUB_ABI, fn, args);
 const lk = (fn, args) => R(H.locks, LOCKS_ABI, fn, args);
@@ -13,11 +24,44 @@ const ln = (fn, args) => R(H.lend, LEND_ABI, fn, args);
 const al = (fn, args) => R(H.alliances, ALLIANCES_ABI, fn, args);
 export const DAY = 86400;
 
-let LIVE = null;
-export async function hubLive() {
-  if (!H) return false;
-  LIVE ??= pub.getCode({ address: H.hub }).then((c) => !!c && c !== "0x").catch(() => false);
-  return LIVE;
+const LIVE = new Map();
+/** Whether `h` (default: the Hub in use) has code on chain. */
+export async function hubLive(h = H) {
+  if (!h) return false;
+  if (!LIVE.has(h.hub)) LIVE.set(h.hub, pub.getCode({ address: h.hub }).then((c) => !!c && c !== "0x").catch(() => false));
+  return LIVE.get(h.hub);
+}
+const isOn = (h, token) => R(h.hub, h.v2 ? HUB2_ABI : HUB1_ABI, "isImported", [token]).catch(() => false);
+/** The Hubs a token is on, Hub v2 first. */
+export async function hubsOf(token) {
+  const out = [];
+  for (const h of [HUB2, HUB1]) if (h && (await hubLive(h)) && (await isOn(h, token))) out.push(h);
+  return out;
+}
+/** The Hub a token is on: `prefer` (1 or 2, from a link's &hub=) when it is on that one, else Hub v2 first; or null. */
+export async function hubOf(token, prefer) {
+  const on = await hubsOf(token);
+  return on.find((h) => (prefer === 2 ? h === HUB2 : prefer === 1 ? h === HUB1 : false)) || on[0] || null;
+}
+/** What Hub v2 makes of `token`, as its connect rules do: a Latch coin (launched on Latch's v4, v5 or v6 launcher,
+ *  which records its creator), whether it exempts Hub v2 (v6 coins do; v4 and v5 coins stay on the first Hub), whether
+ *  it is paired with HYPE (then anyone connects it with its launch pool) and whether only vaults can hold it (then
+ *  it connects with its curve). */
+export async function latchCoin(token) {
+  const none = { latch: false, v2: false, hypePaired: false, vaultsOnly: false };
+  if (!HUB2) return none;
+  const one = (fn) => R(token, [{ type: "function", name: fn, stateMutability: "view", inputs: [], outputs: [{ type: "address" }] }], fn).catch(() => zeroAddress);
+  const [pad, p4, p5, p6] = await Promise.all([one("pad"), ...["padV4", "padV5", "padV6"].map((f) => R(HUB2.hub, HUB2_ABI, f))]);
+  if (pad === zeroAddress || ![p4, p5, p6].some((p) => p.toLowerCase() === pad.toLowerCase())) return none;
+  const CURVES = [{ type: "function", name: "curves", stateMutability: "view", inputs: [{ type: "address" }], outputs: ["address", "address", "uint256", "uint256", "uint256"].map((type) => ({ type })) }];
+  const cv = await R(pad, CURVES, "curves", [token]).catch(() => null);
+  if (!cv || cv[0] === zeroAddress) return none; // the token names a Latch launcher that didn't launch it
+  const B = (name, args = []) => [{ type: "function", name, stateMutability: "view", inputs: args.map((type) => ({ type })), outputs: [{ type: "bool" }] }];
+  const [v2, canBeef] = await Promise.all([
+    R(token, B("exempt", ["address"]), "exempt", [HUB2.hub]).catch(() => false),
+    R(token, B("canHold", ["address"]), "canHold", ["0x000000000000000000000000000000000000bEEF"]).catch(() => true),
+  ]);
+  return { latch: true, v2, hypePaired: cv[1].toLowerCase() === WHYPE.toLowerCase(), vaultsOnly: pad.toLowerCase() === p6.toLowerCase() && !canBeef };
 }
 
 // ── token metadata ──────────────────────────────────────────────────────────
@@ -67,18 +111,22 @@ export async function recordedCreator(token) {
   }
   return zeroAddress;
 }
-export const importToken = (token, p) => (p.kind === "v3" ? send(H.hub, HUB_ABI, "importV3", [token, p.pool]) : send(H.hub, HUB_ABI, "importV4", [token, p.fee, p.tickSpacing, p.hooks]));
+export const importToken = (token, p) => (H.v2
+  ? (p.kind === "latch" ? send(H.hub, HUB_ABI, "connect", [token]) : p.kind === "v3" ? send(H.hub, HUB_ABI, "connectV3", [token, p.pool]) : send(H.hub, HUB_ABI, "connectV4", [token, p.fee, p.tickSpacing, p.hooks]))
+  : p.kind === "v3" ? send(H.hub, HUB_ABI, "importV3", [token, p.pool]) : send(H.hub, HUB_ABI, "importV4", [token, p.fee, p.tickSpacing, p.hooks]));
 
 // ── the vault ───────────────────────────────────────────────────────────────
 export const isImported = (token) => hub("isImported", [token]);
-export async function connected() {
-  const n = Number(await hub("tokenCount"));
-  const list = await Promise.all(Array.from({ length: n }, (_, i) => hub("tokens", [BigInt(i)])));
-  return Promise.all(list.map(async (t) => ({ ...(await meta(t)), coin: await hub("coin", [t]), floor: await hub("floorPrice", [t]).catch(() => 0n), spot: await hub("spotPrice", [t]).catch(() => 0n) })));
+/** Every token on Hub `h` (default: the one in use), each tagged with that Hub. */
+export async function connected(h = H) {
+  const A = h.v2 ? HUB2_ABI : HUB1_ABI, rh = (fn, args) => R(h.hub, A, fn, args);
+  const n = Number(await rh("tokenCount"));
+  const list = await Promise.all(Array.from({ length: n }, (_, i) => rh("tokens", [BigInt(i)])));
+  return Promise.all(list.map(async (t) => ({ ...(await meta(t)), hub: h, coin: await rh("coin", [t]), floor: await rh("floorPrice", [t]).catch(() => 0n), spot: await rh("spotPrice", [t]).catch(() => 0n) })));
 }
 export async function vault(token) {
   const [coin, spot, floor, slow, floorSupply, [buyNext, buyReady], pool, alliance, block] = await Promise.all([
-    hub("coin", [token]), hub("spotPrice", [token]).catch(() => 0n), hub("floorPrice", [token]), hub("slowPrice", [token]), hub("floorSupply", [token]),
+    hub("coin", [token]), hub("spotPrice", [token]).catch(() => 0n), hub("floorPrice", [token]), hub(H.v2 ? "medianPrice" : "slowPrice", [token]), hub("floorSupply", [token]),
     hub("buyQuote", [token]), lk("pools", [token]), al("activeOf", [token]), pub.getBlock(),
   ]);
   return { coin, spot, floor, slow, floorSupply, buyNext, buyReady, pool: { totalWeight: pool[0], locked: pool[2], rewarded: pool[3] }, alliance, now: Number(block.timestamp) };
@@ -87,6 +135,7 @@ export const deposit = (token, split, amount) => send(H.hub, HUB_ABI, "deposit",
 export const runBuyback = (token) => send(H.hub, HUB_ABI, "buyback", [token]);
 export const poke = (token) => send(H.hub, HUB_ABI, "poke", [token]);
 export const setSteward = (token, to) => send(H.hub, HUB_ABI, "setSteward", [token, to]);
+// Hub v2 moves only to a Uniswap v3 pool (a v4 pool's price is a spot read)
 export const movePool = (token, p) => (p.kind === "v3" ? send(H.hub, HUB_ABI, "movePoolV3", [token, p.pool]) : send(H.hub, HUB_ABI, "movePoolV4", [token, p.fee, p.tickSpacing, p.hooks]));
 
 async function approve(token, spender, amount) {
@@ -130,7 +179,8 @@ export async function myLocks(who) {
 }
 export async function position(id) {
   const [info, earned, [owesLenders, owesFloor], [canFloor, canLenders], listPrice, auction, liquidatable, owner] = await Promise.all([
-    lk("lockInfo", [id]), lk("earned", [id]), lk("debts", [id]), lk("maxBorrow", [id]), lk("listPrice", [id]), lk("auctions", [id]), lk("liquidatable", [id]), lk("ownerOf", [id]).catch(() => zeroAddress),
+    lk("lockInfo", [id]), lk("earned", [id]), lk("debts", [id]), lk("maxBorrow", [id]), lk("listPrice", [id]),
+    H.v2 ? [zeroAddress, 0n] : lk("auctions", [id]), H.v2 ? false : lk("liquidatable", [id]), lk("ownerOf", [id]).catch(() => zeroAddress), // Locks v2 has no lender loans, so no auctions
   ]);
   const auctionPrice = auction[1] ? await lk("auctionPrice", [id]) : 0n;
   return { id, ...info, earned, owesLenders, owesFloor, canFloor, canLenders, listPrice, auction: auction[1] ? { borrower: auction[0], start: Number(auction[1]), price: auctionPrice } : null, liquidatable, owner };
@@ -150,7 +200,7 @@ export const withdrawCredit = () => send(H.locks, LOCKS_ABI, "withdrawCredit", [
 /** Positions of `token` for sale right now, and positions in a liquidation auction. */
 export async function market(token) {
   const listed = await logs(H.locks, "event Listed(uint256 indexed id, address indexed seller, uint256 startPrice, uint256 endPrice, uint64 duration)", undefined, H.block);
-  const started = await logs(H.locks, "event LiquidationStarted(uint256 indexed id, address indexed caller, uint256 startPrice)", undefined, H.block);
+  const started = H.v2 ? [] : await logs(H.locks, "event LiquidationStarted(uint256 indexed id, address indexed caller, uint256 startPrice)", undefined, H.block);
   const ids = [...new Set([...listed, ...started].map((l) => l.args.id))];
   const all = await Promise.all(ids.map((id) => position(id).catch(() => null)));
   return all.filter((p) => p && p.token.toLowerCase() === token.toLowerCase() && (p.listPrice > 0n || p.auction));
@@ -158,6 +208,7 @@ export async function market(token) {
 
 // ── lender pools (one per token) ────────────────────────────────────────────
 export async function lendPool(token, who) {
+  if (!H.lend) return null; // Hub v2 lends only from the floor
   const [assets, market, rate, mine, shares, depth] = await Promise.all([ln("totalAssets", [token]), ln("markets", [token]), ln("rateBps", [token]), who ? ln("balanceOf", [token, who]) : 0n, who ? ln("sharesOf", [token, who]) : 0n, hub("depthHype", [token]).catch(() => 0n)]);
   return { assets, cash: market[1], rate: Number(rate), mine, shares, depthCap: depth / 10n };
 }

@@ -58,6 +58,9 @@ export const V6PAD = null;
 // The Latch Hub (Connect): imports any token for locks, the marketplace, the Rising Floor, loans, buybacks and alliances.
 // Deployed by evm/scripts/deploy-hub.mjs; null until then.
 export const HUB = { hub: "0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b", locks: "0x55322952f89652732DcE7E11cb6146e36Fcb376c", lend: "0x41bf3438D408398bcAE9789F87fCC9df6e21B086", alliances: "0x22C40949c24175D955f2c3d99f5dd164BC144464", block: 15249593n };
+// Hub v2 (with v6): connects coins of Latch's v4, v5 and v6 launchers with their own launch pool, or a vaults-only v6
+// coin with its curve; hourly prices from the pool's 30-minute average; floor loans only. ops/apply-v6.sh writes it.
+const HUB2_LIVE = null; // { hub, locks, alliances, block }
 // Montra's Uniswap v4 pools (native HYPE / token): the PoolManager and the key Montra uses (LATCH's pool is one).
 export const MONTRA = { manager: "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1", fee: 8388608, tickSpacing: 200, hooks: "0x6b1216A40B65c83e9c9e18a562C446697B8cf8EC" };
 // Uniswap v3 on Elysium
@@ -68,7 +71,7 @@ function override() {
   try {
     if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return null;
     const q = new URLSearchParams(location.search);
-    if (q.get("rpc")) sessionStorage.setItem("latch.test", JSON.stringify({ rpc: q.get("rpc"), pad: q.get("pad") || PAD, snow: q.get("snow") || "", pair: q.get("pair") || "", whype: q.get("whype") || "", latch: q.get("latch") || "", bb: q.get("bb") || "", bbBlock: q.get("bbBlock") || "0", hub: q.get("hub") || "", factory: q.get("factory") || "", v3: q.get("v3") || "", zap: q.get("zap") || "", v3old: q.get("v3old") || "", zapold: q.get("zapold") || "", v4: q.get("v4") || "", zap4: q.get("zap4") || "", drop4: q.get("drop4") || "", v5: q.get("v5") || "", zap5: q.get("zap5") || "", drop5: q.get("drop5") || "", block5: q.get("block5") || "0", v6: q.get("v6") || "", zap6: q.get("zap6") || "", drop6: q.get("drop6") || "", block6: q.get("block6") || "0", pqf2: q.get("pqf2") || "", pqi2: q.get("pqi2") || "", scan: q.get("scan") || "", locks: q.get("locks") || "", lend: q.get("lend") || "", all: q.get("all") || "", pqf: q.get("pqf") || "", pqi: q.get("pqi") || "", hubBlock: q.get("hubBlock") || "0", block: q.get("block") || String(DEPLOY_BLOCK), chain: q.get("chain") || "31337" }));
+    if (q.get("rpc")) sessionStorage.setItem("latch.test", JSON.stringify({ rpc: q.get("rpc"), pad: q.get("pad") || PAD, snow: q.get("snow") || "", pair: q.get("pair") || "", whype: q.get("whype") || "", latch: q.get("latch") || "", bb: q.get("bb") || "", bbBlock: q.get("bbBlock") || "0", hub: q.get("hub") || "", hub2: q.get("hub2") || "", locks2: q.get("locks2") || "", all2: q.get("all2") || "", hub2Block: q.get("hub2Block") || "0", factory: q.get("factory") || "", v3: q.get("v3") || "", zap: q.get("zap") || "", v3old: q.get("v3old") || "", zapold: q.get("zapold") || "", v4: q.get("v4") || "", zap4: q.get("zap4") || "", drop4: q.get("drop4") || "", v5: q.get("v5") || "", zap5: q.get("zap5") || "", drop5: q.get("drop5") || "", block5: q.get("block5") || "0", v6: q.get("v6") || "", zap6: q.get("zap6") || "", drop6: q.get("drop6") || "", block6: q.get("block6") || "0", pqf2: q.get("pqf2") || "", pqi2: q.get("pqi2") || "", scan: q.get("scan") || "", lk: q.get("lk") || "", locks: q.get("locks") || "", lend: q.get("lend") || "", all: q.get("all") || "", pqf: q.get("pqf") || "", pqi: q.get("pqi") || "", hubBlock: q.get("hubBlock") || "0", block: q.get("block") || String(DEPLOY_BLOCK), chain: q.get("chain") || "31337" }));
     return JSON.parse(sessionStorage.getItem("latch.test") || "null");
   } catch { return null; }
 }
@@ -100,6 +103,7 @@ export const V6_DROP = t ? (t.drop6 || null) : V6PAD?.drop || null;
 export const V6_BLOCK = t ? BigInt(t.block6 || "0") : V6PAD?.block || 0n;
 export const UNI_ADDR = t && t.factory ? { ...UNI, factory: t.factory } : UNI;
 export const HUB_ADDR = t ? (t.hub ? { hub: t.hub, locks: t.locks, lend: t.lend, alliances: t.all, block: BigInt(t.hubBlock || "0") } : null) : HUB;
+export const HUB2_ADDR = t ? (t.hub2 ? { hub: t.hub2, locks: t.locks2, alliances: t.all2, block: BigInt(t.hub2Block || "0"), v2: true } : null) : HUB2_LIVE && { ...HUB2_LIVE, v2: true };
 export const explorer = (kind, id) => `${ELYSIUM.blockExplorers.default.url}/${kind}/${id}`;
 // LatchScan (scan.latchedpad.com): the indexer's API. The launch page asks it for holder-drop snapshots and the coin
 // page for drop lists (each list is public, so anyone can recompute its Merkle root).
@@ -115,3 +119,7 @@ export const PQVAULT = t ? (t.pqf ? { factory: t.pqf, implementation: t.pqi, fac
 // The offline signer, pinned by hash (pq/dist/manifest.json)
 export const SIGNER = { file: "latch-vault-signer.html", sha256: "eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b" };
 export const SCAN_API = t && t.scan ? t.scan : "/api"; // LatchScan, same origin on latchedpad.com and scan.latchedpad.com
+// Latcher report keys (scan/latcher.mjs keys): the same values as release/latcher-pubkeys.json. Null until the operator makes them;
+// until then the coin page shows Latcher reports as not checked.
+const LATCHER_KEYS_LIVE = null; // { domain: "latchedpad/latcher/v1", ed25519, mldsa65 }
+export const LATCHER_KEYS = t ? (t.lk ? JSON.parse(t.lk) : null) : LATCHER_KEYS_LIVE;

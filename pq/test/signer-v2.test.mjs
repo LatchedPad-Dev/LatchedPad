@@ -178,3 +178,24 @@ test("review 24 L-1: a pending signature the vault can no longer use is abandone
   assert.equal(S.canSign(j, 5000, 4).ok, true);
   assert.throws(() => S.abandon(j, 5000, false), /No signature/);
 });
+
+test("Hub v2 kinds: the signer's payloads decode to the vault's argument lists; LOCK_BORROW never borrows from lenders; none is a hot kind", async () => {
+  const { decodeAbiParameters } = await import("viem");
+  const t = "0x00000000000000000000000000000000000000a1", u = "0x00000000000000000000000000000000000000b2";
+  const dec = (types, data) => decodeAbiParameters(types.map((type) => ({ type })), data);
+  // the argument lists in LatchPQVaultV2.sol's kind table
+  const cases = [
+    [S.KIND.HUB_REDEEM, 31, ["address", "uint256", "uint256"], S.payload.hubRedeem(t, 5n, 4n), [t, 5n, 4n]],
+    [S.KIND.LOCK, 5, ["address", "uint256", "uint256"], S.payload.lock(t, 7n, 30 * 86400), [t, 7n, 2592000n]],
+    [S.KIND.LOCK_BORROW, 6, ["uint256", "uint256", "uint256"], S.payload.lockBorrow(3, 9n), [3n, 9n, 0n]],
+    [S.KIND.LOCK_WITHDRAW, 4, ["uint256", "address"], S.payload.lockWithdraw(3, u), [3n, u]],
+    [S.KIND.HUB_SET_STEWARD, 12, ["address", "address"], S.payload.hubSetSteward(t, u), [t, u]],
+    [S.KIND.ALLIANCE_PROPOSE, 15, ["address[]", "uint16"], S.payload.alliancePropose([t, u], 5000), [[t, u], 5000]],
+    [S.KIND.ALLIANCE_SIGN, 16, ["uint256", "address"], S.payload.allianceSign(2, t), [2n, t]],
+  ];
+  for (const [kind, want, types, data, args] of cases) {
+    assert.equal(kind, want);
+    assert.deepEqual(dec(types, data).map((x) => (typeof x === "string" ? x.toLowerCase() : Array.isArray(x) ? x.map((y) => y.toLowerCase()) : x)), args);
+    assert.equal(S.HOT_KINDS.has(kind), false);
+  }
+});

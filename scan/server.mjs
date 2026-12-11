@@ -4,7 +4,8 @@
 //   node server.mjs                 index + serve on 127.0.0.1:18700
 // Env: RPC, PORT, DB, START (first block), V4 (v4 pad), V5 (v5 pad), V6 (v6 pad), PADS_EXTRA (JSON [{address,kind}]), HYPE_USD (fixed, tests),
 //      PQ_FACTORY, PQ_CANARY, PQ_START (post-quantum vaults, see vaults.mjs; off while PQ_FACTORY is unset),
-//      PQ2_FACTORY, PQ2_START (vault v2, see vaults2.mjs; off while PQ2_FACTORY is unset)
+//      PQ2_FACTORY, PQ2_START (vault v2, see vaults2.mjs; off while PQ2_FACTORY is unset), HUB2 (Hub v2: its contracts
+//      are labelled in holder lists, and its locks count for their owners in holder-drop snapshots)
 import http from "node:http";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +16,7 @@ import { V4_PAD_ABI } from "./abi/v4-abi.js";
 import { V5_PAD_ABI } from "./abi/v5-abi.js";
 import { V6_PAD_ABI } from "./abi/v6-abi.js";
 import { LOCKS_ABI } from "./abi/hub-abi.js";
+import { LOCKS2_ABI } from "./abi/hub2-abi.js";
 import { tree } from "./abi/merkle.js";
 import { dropWallets } from "./dropwallets.mjs";
 import { initVaults } from "./vaults.mjs";
@@ -30,6 +32,7 @@ const LATCH = "0x6940e31950470d61731a79bd0C9aA556b4Aa8EF4";
 const FACTORY = "0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f";
 const HUB = { hub: "0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b", locks: "0x55322952f89652732DcE7E11cb6146e36Fcb376c", lend: "0x41bf3438D408398bcAE9789F87fCC9df6e21B086", alliances: "0x22C40949c24175D955f2c3d99f5dd164BC144464" };
 const POOL_MANAGER = "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1";
+const HUB2_ADDR = /^0x[0-9a-fA-F]{40}$/.test(process.env.HUB2 || "") ? process.env.HUB2 : null;
 const DEAD = "0x000000000000000000000000000000000000dEaD";
 const PADS = [
   { address: "0x587Fdf18E66eC6249270217a8d887bd4c83D38F9", kind: "v1", abi: PAD_ABI },
@@ -51,6 +54,9 @@ const ERC20 = parseAbi(["function name() view returns (string)", "function symbo
 const GETPOOL = parseAbi(["function getPool(address,address,uint24) view returns (address)"]);
 const POOLV = parseAbi(["function token0() view returns (address)"]);
 const HUBV = parseAbi(["function liqPrice(address) view returns (uint256)"]);
+// Hub v2 (with v6): its Locks and Alliances, read from the Hub once
+const HUB2 = HUB2_ADDR ? await Promise.all(["locks", "alliances"].map((fn) => pub.readContract({ address: HUB2_ADDR, abi: parseAbi([`function ${fn}() view returns (address)`]), functionName: fn })))
+  .then(([locks, alliances]) => ({ hub: HUB2_ADDR, locks, alliances })) : null;
 const TRADE = parseAbiItem("event Trade(address indexed token, address indexed trader, bool isBuy, uint256 tokens, uint256 quote, uint256 fee, uint256 priceAfterE18)");
 const TRANSFER = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
 const SWAP = parseAbiItem("event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)");
@@ -241,19 +247,22 @@ async function snapshot(amount, { v5 = false } = {}) {
   const block = at;
   const bal = new Map();
   for (const r of db.prepare("SELECT holder, bal FROM balances WHERE token=?").all(lc(LATCH))) { const b = BigInt(r.bal); if (b > 0n) bal.set(r.holder, b); }
-  // locked LATCH counts for the lock's owner (read at the snapshot block)
-  const next = Number(await pub.readContract({ address: HUB.locks, abi: LOCKS_ABI, functionName: "nextId", blockNumber: block }).catch(() => 0n));
-  const ids = Array.from({ length: Math.max(0, next - 1) }, (_, i) => BigInt(i + 1));
-  await pool(ids, 6, async (id) => {
-    const [info, owner] = await Promise.all([
-      pub.readContract({ address: HUB.locks, abi: LOCKS_ABI, functionName: "lockInfo", args: [id], blockNumber: block }).catch(() => null),
-      pub.readContract({ address: HUB.locks, abi: LOCKS_ABI, functionName: "ownerOf", args: [id], blockNumber: block }).catch(() => null),
-    ]);
-    if (!info || !owner || lc(info.token || "") !== lc(LATCH)) return;
-    const left = BigInt(info.amount ?? 0n); // a withdrawn lock's NFT is gone (ownerOf reverts), so it never gets here
-    if (left > 0n) bal.set(lc(owner), (bal.get(lc(owner)) || 0n) + left);
-  });
-  const skip = new Set([zeroAddress, DEAD, ...Object.values(HUB), POOL_MANAGER, ...PADS.map((p) => p.address)].map(lc));
+  // locked LATCH counts for the lock's owner (read at the snapshot block), on the first Hub's Locks and on Locks v2
+  // (lockInfo's token and amount read the same on both)
+  for (const locks of [HUB.locks, ...(HUB2 ? [HUB2.locks] : [])]) {
+    const next = Number(await pub.readContract({ address: locks, abi: LOCKS_ABI, functionName: "nextId", blockNumber: block }).catch(() => 0n));
+    const ids = Array.from({ length: Math.max(0, next - 1) }, (_, i) => BigInt(i + 1));
+    await pool(ids, 6, async (id) => {
+      const [info, owner] = await Promise.all([
+        pub.readContract({ address: locks, abi: locks === HUB.locks ? LOCKS_ABI : LOCKS2_ABI, functionName: "lockInfo", args: [id], blockNumber: block }).catch(() => null),
+        pub.readContract({ address: locks, abi: LOCKS_ABI, functionName: "ownerOf", args: [id], blockNumber: block }).catch(() => null),
+      ]);
+      if (!info || !owner || lc(info.token || "") !== lc(LATCH)) return;
+      const left = BigInt(info.amount ?? 0n); // a withdrawn lock's NFT is gone (ownerOf reverts), so it never gets here
+      if (left > 0n) bal.set(lc(owner), (bal.get(lc(owner)) || 0n) + left);
+    });
+  }
+  const skip = new Set([zeroAddress, DEAD, ...Object.values(HUB), ...Object.values(HUB2 || {}), POOL_MANAGER, ...PADS.map((p) => p.address)].map(lc));
   for (const c of db.prepare("SELECT addr, pool FROM coins").all()) { skip.add(c.addr); if (c.pool) skip.add(c.pool); }
   const cands = [...bal].filter(([w, b]) => !skip.has(w) && b >= BigInt(MIN_LATCH) * 10n ** 18n);
   // a failed code read fails the whole snapshot (503): read as "0x" it would list a contract as a wallet (review 19, N-2)
@@ -335,6 +344,14 @@ async function route(req, url) {
     if (v1 !== undefined && !(Array.isArray(v1) && v1[0] === 404)) return v1;
     return (vaults2 ? vaults2.route(p) : undefined) ?? v1 ?? [404, { error: "not found" }];
   }
+  // Latchers (latcher.mjs) write each coin's status and signed reports here; LatchScan only serves them
+  if (p === "/latchers" || p.startsWith("/latcher/")) {
+    const dir = process.env.LATCHER_OUT || "/srv/latch-latcher/out";
+    const m0 = p.match(/^\/latcher\/(0x[0-9a-fA-F]{40})$/);
+    const f = p === "/latchers" ? `${dir}/index.json` : m0 ? `${dir}/${lc(m0[1])}.json` : null;
+    if (!f) return [404, { error: "not found" }];
+    try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return [404, { error: p === "/latchers" ? "no Latchers yet" : "this coin has no Latcher reports yet" }]; }
+  }
   const usd = await hypeUSD();
   if (p === "/status") return { block: Number(getMeta("block") || 0), head: Number(getMeta("head") || 0), synced: Number(getMeta("synced") || 0), coins: db.prepare("SELECT COUNT(*) n FROM coins").get().n, hypeUsd: usd };
   if (p === "/coins") {
@@ -366,7 +383,7 @@ async function route(req, url) {
     }
     if (m[3] === "holders") {
       const supply = f18(BigInt(c.supply));
-      const tags = { [c.pad]: "Latch curve", [c.pool || "-"]: "Uniswap pool", [lc(DEAD)]: "Burned", [lc(HUB.locks)]: "Latch locks", [lc(HUB.hub)]: "Latch Hub" };
+      const tags = { [c.pad]: "Latch curve", [c.pool || "-"]: "Uniswap pool", [lc(DEAD)]: "Burned", [lc(HUB.locks)]: "Latch locks", [lc(HUB.hub)]: "Latch Hub", ...(HUB2 ? { [lc(HUB2.locks)]: "Latch locks v2", [lc(HUB2.hub)]: "Latch Hub v2", [lc(HUB2.alliances)]: "Latch alliances v2" } : {}) };
       return db.prepare("SELECT holder, balf FROM balances WHERE token=? AND balf>0 ORDER BY balf DESC LIMIT 100").all(c.addr)
         .map((r) => ({ holder: getAddress(r.holder), balance: r.balf, pct: supply ? (r.balf / supply) * 100 : 0, tag: tags[r.holder] || null }));
     }

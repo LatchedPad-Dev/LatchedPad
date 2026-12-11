@@ -7,36 +7,23 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {LatchRaiseToken} from "./LatchRaiseToken.sol";
 
-interface IV3FactoryR {
-    function getPool(address a, address b, uint24 fee) external view returns (address);
-    function createPool(address a, address b, uint24 fee) external returns (address);
-}
-
-interface IV3PoolR {
-    function initialize(uint160 sqrtPriceX96) external;
-}
-
-interface IPositionsR {
-    struct MintParams { address token0; address token1; uint24 fee; int24 tickLower; int24 tickUpper; uint256 amount0Desired; uint256 amount1Desired; uint256 amount0Min; uint256 amount1Min; address recipient; uint256 deadline; }
-    struct CollectParams { uint256 tokenId; address recipient; uint128 amount0Max; uint128 amount1Max; }
-    function mint(MintParams calldata p) external payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1);
-    function collect(CollectParams calldata p) external payable returns (uint256 amount0, uint256 amount1);
-}
-
 /// @title LatchRaise: presales in USDC with a pool and a floor
 /// @notice Anyone can open a raise. Buyers pay USDC at a fixed $0.001 a token while the sale is open. If the raise
 ///         reaches its minimum, anyone can close it, and closing does everything at once:
 ///         - creates the token: a fixed supply with no owner (LatchRaiseToken);
-///         - splits the USDC raised: 50% to the token's floor, 25% to a token/USDC Uniswap v3 pool (1% fee tier,
-///           full range, priced at $0.001), and 25% to the project, released evenly over 90 days;
-///         - the pool position stays in this contract for good. Its trading fees can be collected by anyone: the
-///           USDC goes into the floor and the tokens are burned.
+///         - splits the USDC raised: 50% to the token's floor, 25% to the token's pool in this contract (with tokens
+///           at $0.001), and 25% to the project, released evenly over 90 days.
 ///         Buyers then claim their tokens. If the minimum isn't reached, every buyer can take their USDC back.
+///
+///         The pool: a constant-product pool (x * y = k) that this contract runs for each token. Nobody can add or
+///         remove liquidity: it holds what the close put in, for good. Every trade pays a 1% fee before it reaches the
+///         pool, and all of it goes to the floor at once: a buy's fee is USDC added to the floor, a sell's fee is
+///         tokens burned. There is no other fee and nobody else takes a share.
 ///
 ///         The floor: any holder can redeem tokens at any time for their share of the floor, which is the floor's USDC
 ///         times the tokens redeemed divided by the token's supply, less a 3% fee that stays in the floor. Redeemed
 ///         tokens are burned. The supply counts every token that exists (in wallets, in the pool and not yet claimed),
-///         so the floor can always pay every redeem, and each redeem and each fee collection raises the floor per token.
+///         so the floor can always pay every redeem, and each redeem and each trade raises the floor per token.
 ///
 ///         This contract has no owner and no admin. Nothing in it can be changed after deployment.
 contract LatchRaise is ReentrancyGuard {
@@ -49,9 +36,7 @@ contract LatchRaise is ReentrancyGuard {
     uint256 public constant POOL_BPS = 2_500; // a quarter goes into the pool; the project gets the rest
     uint256 public constant REDEEM_FEE_BPS = 300; // 3% of each redeem stays in the floor
     uint256 public constant RELEASE = 90 days; // the project's share is released evenly over this
-    uint24 public constant POOL_FEE = 10_000; // 1% on every trade
-    int24 public constant TICK_LOWER = -887_200; // full range at the 1% tier's tick spacing (200)
-    int24 public constant TICK_UPPER = 887_200;
+    uint256 public constant TRADE_FEE_BPS = 100; // 1% of every trade, all of it to the floor
     uint256 public constant MIN_RAISE = 1_000e6; // a minimum of at least $1,000
     uint256 public constant MAX_RAISE = 1_000_000_000e6; // a maximum of at most $1B
     uint256 public constant MIN_DURATION = 1 hours;
@@ -64,8 +49,6 @@ contract LatchRaise is ReentrancyGuard {
     uint8 public constant FAILED = 3;
 
     IERC20 public immutable usdc;
-    IV3FactoryR public immutable v3Factory;
-    IPositionsR public immutable positions;
 
     struct Raise {
         string name;
@@ -82,7 +65,11 @@ contract LatchRaise is ReentrancyGuard {
         uint128 raised;
         uint128 projectTotal;
         uint128 projectPaid;
-        uint256 positionId; // the Uniswap v3 position this contract holds for the token's pool
+    }
+
+    struct Pool {
+        uint128 usdc; // USDC base units in the pool
+        uint128 tokens; // token base units in the pool
     }
 
     uint256 public count; // raises are numbered from 1
@@ -90,15 +77,19 @@ contract LatchRaise is ReentrancyGuard {
     mapping(uint256 => mapping(address => uint256)) public contributed; // USDC each wallet put in, until claimed or refunded
     mapping(address => uint256) public floorOf; // USDC in each token's floor
     mapping(address => uint256) public raiseOf; // token => raise id
+    mapping(uint256 => address) public pendingProject; // a move of the project share waiting for the new address to accept
+    mapping(address => Pool) public poolOf; // each token's pool
 
     event Created(uint256 indexed id, address indexed project, string name, string symbol, uint256 softCap, uint256 hardCap, uint256 walletCap, uint256 start, uint256 end);
     event Contributed(uint256 indexed id, address indexed buyer, uint256 amount);
-    event Closed(uint256 indexed id, address indexed token, address pool, uint256 raised, uint256 toFloor, uint256 toPool, uint256 toProject, uint256 supply);
+    event Closed(uint256 indexed id, address indexed token, uint256 raised, uint256 toFloor, uint256 toPool, uint256 toProject, uint256 supply);
     event Claimed(uint256 indexed id, address indexed buyer, uint256 tokens);
     event Refunded(uint256 indexed id, address indexed buyer, uint256 amount);
     event ProjectPaid(uint256 indexed id, address indexed to, uint256 amount);
+    event ProjectMoveStarted(uint256 indexed id, address indexed from, address indexed to);
     event ProjectMoved(uint256 indexed id, address indexed from, address indexed to);
-    event FeesCollected(uint256 indexed id, address indexed token, uint256 usdcToFloor, uint256 tokensBurned);
+    event Bought(address indexed token, address indexed buyer, address to, uint256 usdcIn, uint256 feeToFloor, uint256 tokensOut);
+    event Sold(address indexed token, address indexed seller, address to, uint256 tokensIn, uint256 feeBurned, uint256 usdcOut);
     event Redeemed(address indexed token, address indexed holder, uint256 tokens, uint256 paid, uint256 feeKept);
 
     error BadTerms();
@@ -111,15 +102,12 @@ contract LatchRaise is ReentrancyGuard {
     error NotProject();
     error UnknownToken();
     error Slippage();
-    error PoolTaken();
     error BadTransfer();
-    error NotPositions();
+    error Expired();
 
-    constructor(address usdc_, address v3Factory_, address positions_) {
-        if (usdc_ == address(0) || v3Factory_ == address(0) || positions_ == address(0)) revert BadTerms();
+    constructor(address usdc_) {
+        if (usdc_ == address(0)) revert BadTerms();
         usdc = IERC20(usdc_);
-        v3Factory = IV3FactoryR(v3Factory_);
-        positions = IPositionsR(positions_);
     }
 
     // ── the sale ────────────────────────────────────────────────────────────
@@ -132,7 +120,7 @@ contract LatchRaise is ReentrancyGuard {
         uint256 nl = bytes(name).length;
         uint256 sl = bytes(symbol).length;
         if (
-            project == address(0) || nl == 0 || nl > 32 || sl == 0 || sl > 12 || softCap < MIN_RAISE || hardCap < softCap || hardCap > MAX_RAISE
+            project == address(0) || project == address(this) || nl == 0 || nl > 32 || sl == 0 || sl > 12 || softCap < MIN_RAISE || hardCap < softCap || hardCap > MAX_RAISE
                 || start < block.timestamp || start > block.timestamp + MAX_START_DELAY || duration < MIN_DURATION || duration > MAX_DURATION
         ) revert BadTerms();
         id = ++count;
@@ -169,9 +157,8 @@ contract LatchRaise is ReentrancyGuard {
     }
 
     /// @notice Closes raise `id` once its sale has ended with at least its minimum: creates the token, seeds the pool
-    ///         and the floor, and starts the project's release. Anyone can call it. `salt` picks the token's address;
-    ///         if someone has already made a pool at that address, call again with another salt.
-    function close(uint256 id, bytes32 salt) external nonReentrant returns (address token) {
+    ///         and the floor, and starts the project's release. Anyone can call it.
+    function close(uint256 id) external nonReentrant returns (address token) {
         Raise storage r = raises[id];
         if (r.state != OPEN) revert NotOpen();
         if (block.timestamp < r.end) revert TooEarly();
@@ -182,35 +169,18 @@ contract LatchRaise is ReentrancyGuard {
         uint256 toFloor = (raised * FLOOR_BPS) / BPS;
         uint256 toPool = (raised * POOL_BPS) / BPS;
         uint256 toProject = raised - toFloor - toPool;
-        uint256 poolTokens = toPool * TOKENS_PER_USDC;
+        uint256 poolTokens = toPool * TOKENS_PER_USDC; // so the pool starts at exactly $0.001
         uint256 supply = raised * TOKENS_PER_USDC + poolTokens;
 
-        token = address(new LatchRaiseToken{salt: keccak256(abi.encode(id, msg.sender, salt))}(r.name, r.symbol, supply, id));
-        address u = address(usdc);
-        if (v3Factory.getPool(token, u, POOL_FEE) != address(0)) revert PoolTaken();
-        address pool = v3Factory.createPool(token, u, POOL_FEE);
-        bool tokenFirst = token < u;
-        IV3PoolR(pool).initialize(_sqrtPriceX96(tokenFirst));
-
-        IERC20(token).forceApprove(address(positions), poolTokens);
-        usdc.forceApprove(address(positions), toPool);
-        (uint256 id721,, uint256 a0, uint256 a1) = positions.mint(
-            IPositionsR.MintParams(tokenFirst ? token : u, tokenFirst ? u : token, POOL_FEE, TICK_LOWER, TICK_UPPER, tokenFirst ? poolTokens : toPool, tokenFirst ? toPool : poolTokens, 0, 0, address(this), block.timestamp)
-        );
-        IERC20(token).forceApprove(address(positions), 0);
-        usdc.forceApprove(address(positions), 0);
-        (uint256 usedTokens, uint256 usedUsdc) = tokenFirst ? (a0, a1) : (a1, a0);
-        if (poolTokens > usedTokens) LatchRaiseToken(token).burn(poolTokens - usedTokens); // rounding leftovers
-        toFloor += toPool - usedUsdc;
-
+        token = address(new LatchRaiseToken(r.name, r.symbol, supply, id));
+        poolOf[token] = Pool(uint128(toPool), uint128(poolTokens));
         floorOf[token] = toFloor;
         raiseOf[token] = id;
         r.token = token;
-        r.positionId = id721;
         r.closedAt = uint64(block.timestamp);
         r.projectTotal = uint128(toProject);
         r.state = CLOSED;
-        emit Closed(id, token, pool, raised, toFloor, usedUsdc, toProject, supply);
+        emit Closed(id, token, raised, toFloor, toPool, toProject, supply);
     }
 
     /// @notice Sends the caller their tokens from closed raise `id`: 1,000 tokens for each USDC they put in.
@@ -261,29 +231,91 @@ contract LatchRaise is ReentrancyGuard {
         emit ProjectPaid(id, msg.sender, amt);
     }
 
-    /// @notice Moves raise `id`'s project share to a new address. Only the current project address can call it.
+    /// @notice Starts moving raise `id`'s project share to a new address, which then has to call `acceptProject`.
+    ///         Only the current project address can call it; calling it again replaces the waiting address.
     function moveProject(uint256 id, address to) external {
         Raise storage r = raises[id];
         if (msg.sender != r.project) revert NotProject();
-        if (to == address(0)) revert BadTerms();
-        r.project = to;
-        emit ProjectMoved(id, msg.sender, to);
+        if (to == address(0) || to == address(this)) revert BadTerms();
+        pendingProject[id] = to;
+        emit ProjectMoveStarted(id, msg.sender, to);
+    }
+
+    /// @notice Takes over raise `id`'s project share. Only the address named in `moveProject` can call it.
+    function acceptProject(uint256 id) external {
+        if (msg.sender != pendingProject[id]) revert NotProject();
+        Raise storage r = raises[id];
+        address from = r.project;
+        r.project = msg.sender;
+        delete pendingProject[id];
+        emit ProjectMoved(id, from, msg.sender);
+    }
+
+    // ── the pool ────────────────────────────────────────────────────────────
+    /// @notice Tokens a buy with `usdcIn` USDC gets now, and the fee that goes to the floor.
+    function buyQuote(address token, uint256 usdcIn) public view returns (uint256 tokensOut, uint256 fee) {
+        Pool storage p = poolOf[token];
+        if (p.tokens == 0) revert UnknownToken();
+        fee = Math.mulDiv(usdcIn, TRADE_FEE_BPS, BPS, Math.Rounding.Ceil);
+        uint256 net = usdcIn - fee;
+        tokensOut = Math.mulDiv(p.tokens, net, uint256(p.usdc) + net);
+    }
+
+    /// @notice USDC a sell of `tokensIn` tokens gets now, and the fee in tokens that is burned.
+    function sellQuote(address token, uint256 tokensIn) public view returns (uint256 usdcOut, uint256 fee) {
+        Pool storage p = poolOf[token];
+        if (p.tokens == 0) revert UnknownToken();
+        fee = Math.mulDiv(tokensIn, TRADE_FEE_BPS, BPS, Math.Rounding.Ceil);
+        uint256 net = tokensIn - fee;
+        usdcOut = Math.mulDiv(p.usdc, net, uint256(p.tokens) + net);
+    }
+
+    /// @notice USDC (base units) per whole token at the pool's current price.
+    function poolPrice(address token) external view returns (uint256) {
+        Pool storage p = poolOf[token];
+        if (p.tokens == 0) revert UnknownToken();
+        return Math.mulDiv(p.usdc, 1e18, p.tokens);
+    }
+
+    /// @notice Buys tokens from the pool with `usdcIn` USDC (approve this contract first) and sends them to `to`.
+    ///         1% of `usdcIn` goes to the floor; the rest trades against the pool.
+    function buy(address token, uint256 usdcIn, uint256 minOut, address to, uint256 deadline) external nonReentrant returns (uint256 out) {
+        if (block.timestamp > deadline) revert Expired();
+        if (usdcIn == 0) revert NothingToDo();
+        if (to == address(0) || to == address(this)) revert BadTerms();
+        uint256 fee;
+        (out, fee) = buyQuote(token, usdcIn);
+        if (out == 0 || out < minOut) revert Slippage();
+        uint256 before = usdc.balanceOf(address(this));
+        usdc.safeTransferFrom(msg.sender, address(this), usdcIn);
+        if (usdc.balanceOf(address(this)) - before != usdcIn) revert BadTransfer();
+        Pool storage p = poolOf[token];
+        p.usdc += uint128(usdcIn - fee);
+        p.tokens -= uint128(out);
+        floorOf[token] += fee;
+        IERC20(token).safeTransfer(to, out);
+        emit Bought(token, msg.sender, to, usdcIn, fee, out);
+    }
+
+    /// @notice Sells `tokensIn` tokens to the pool (approve this contract first) and sends the USDC to `to`.
+    ///         1% of `tokensIn` is burned; the rest trades against the pool.
+    function sell(address token, uint256 tokensIn, uint256 minOut, address to, uint256 deadline) external nonReentrant returns (uint256 out) {
+        if (block.timestamp > deadline) revert Expired();
+        if (tokensIn == 0) revert NothingToDo();
+        if (to == address(0) || to == address(this)) revert BadTerms();
+        uint256 fee;
+        (out, fee) = sellQuote(token, tokensIn);
+        if (out == 0 || out < minOut) revert Slippage();
+        IERC20(token).safeTransferFrom(msg.sender, address(this), tokensIn);
+        if (fee > 0) LatchRaiseToken(token).burn(fee);
+        Pool storage p = poolOf[token];
+        p.tokens += uint128(tokensIn - fee);
+        p.usdc -= uint128(out);
+        usdc.safeTransfer(to, out);
+        emit Sold(token, msg.sender, to, tokensIn, fee, out);
     }
 
     // ── the floor ───────────────────────────────────────────────────────────
-    /// @notice Collects closed raise `id`'s pool fees: the USDC goes into the floor and the tokens are burned.
-    ///         Anyone can call it.
-    function collect(uint256 id) external nonReentrant returns (uint256 toFloor, uint256 burned) {
-        Raise storage r = raises[id];
-        if (r.state != CLOSED) revert NotClosed();
-        address token = r.token;
-        (uint256 a0, uint256 a1) = positions.collect(IPositionsR.CollectParams(r.positionId, address(this), type(uint128).max, type(uint128).max));
-        (burned, toFloor) = token < address(usdc) ? (a0, a1) : (a1, a0);
-        if (burned > 0) LatchRaiseToken(token).burn(burned);
-        floorOf[token] += toFloor;
-        emit FeesCollected(id, token, toFloor, burned);
-    }
-
     /// @notice USDC (base units) the floor holds per whole token.
     function floorPrice(address token) external view returns (uint256) {
         if (raiseOf[token] == 0) revert UnknownToken();
@@ -308,16 +340,4 @@ contract LatchRaise is ReentrancyGuard {
         floorOf[token] -= out;
         usdc.safeTransfer(msg.sender, out);
         emit Redeemed(token, msg.sender, amount, out, full - out);
-    }
-
-    // ── helpers ─────────────────────────────────────────────────────────────
-    /// @dev The pool's starting price, $0.001 a token, as Uniswap's sqrt(token1 / token0) in Q64.96.
-    function _sqrtPriceX96(bool tokenFirst) private pure returns (uint160) {
-        return uint160(tokenFirst ? Math.sqrt((uint256(1) << 192) / TOKENS_PER_USDC) : Math.sqrt(TOKENS_PER_USDC << 192));
-    }
-
-    function onERC721Received(address, address, uint256, bytes calldata) external view returns (bytes4) {
-        if (msg.sender != address(positions)) revert NotPositions();
-        return this.onERC721Received.selector;
-    }
-}
+    }}

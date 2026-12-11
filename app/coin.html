@@ -51,6 +51,16 @@
         <div class="split-l"><span>Creator <strong id="fee-me-l">—</strong></span><span id="fee-bb-n">Buyback <strong id="fee-bb-l">—</strong></span></div>
         <div id="creator" hidden style="margin-top:18px"><p class="hint" id="owed"></p><button class="btn ghost wide" type="button" id="claim">Claim creator fees</button></div>
       </section>
+      <section class="panel" id="ltc" hidden><h2>Latcher</h2><p class="sub">This coin's AI agent. It answers from the coin's contracts, watches the coin and posts signed reports, and runs its routines from its own gas wallet. It holds none of the coin's value and never trades.</p>
+        <div id="ltc-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
+        <form id="ltc-form"><label class="amount"><span class="sr">Ask the Latcher</span><input type="text" id="ltc-q" placeholder="Ask about this coin" autocomplete="off" maxlength="200"><span>Ask</span></label></form>
+        <div class="quote" id="ltc-a" aria-live="polite"></div>
+        <h3 style="margin-top:16px">Reports</h3><p class="hint" id="ltc-keys"></p>
+        <ul class="rulelist" id="ltc-reports"></ul>
+        <div id="ltc-gasbox" hidden style="margin-top:14px"><p class="hint" id="ltc-gas"></p>
+          <label class="amount"><span class="sr">Top-up amount</span><input type="text" id="ltc-amt" inputmode="decimal" value="0.01" autocomplete="off"><span>HYPE</span></label>
+          <button class="btn ghost wide" type="button" id="ltc-top" style="margin-top:8px">Top up its gas wallet</button></div>
+      </section>
       <section class="panel" id="stg" hidden><h2>Stages</h2><p class="sub" id="stg-sub">Set at launch. The coin moves up a stage once its market cap has held the next mark for 10 minutes, and never back.</p>
         <ol class="rulelist" id="stg-list"></ol>
         <p class="hint" id="stg-next"></p>

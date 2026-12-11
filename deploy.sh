@@ -12,9 +12,15 @@ HOST=web-host
 SSH="ssh"
 ssh -o ConnectTimeout=8 -o BatchMode=yes "$HOST" true 2>/dev/null || SSH="ssh -J ops-host"
 BUILD=/srv/latch-app-build
-LIVE=/var/www/hooked
+LIVE=${LIVE:-/var/www/hooked} # LIVE=/tmp/… only to test this script without touching the site
+# the signer v2 and hot signer ship once ops/apply-signer-v2.sh has built them for mainnet (SIGNER2 set in config.js)
+V2FILES=""
+if ! grep -q "^export const SIGNER2 = null" app/js/config.js; then
+  for f in pq/dist/latch-vault-signer-v2.html pq/dist/latch-hot-signer.html; do [ -f $f ] || { echo "SIGNER2 is set but $f is missing: run ops/apply-signer-v2.sh"; exit 1; }; done
+  V2FILES="pq/dist/latch-vault-signer-v2.html pq/dist/latch-hot-signer.html"
+fi
 
-tar --exclude=app/dist -czf - app build hackathon release/pubkeys.json pq/dist/latch-vault-signer.html pq/dist/manifest.json | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
+tar --exclude=app/dist -czf - app build hackathon release/pubkeys.json pq/dist/latch-vault-signer.html pq/dist/manifest.json $V2FILES | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
 $SSH "$HOST" bash -s <<EOF
 set -euo pipefail
 cd $BUILD
@@ -45,6 +51,17 @@ GOT=\$(sha256sum ../pq/dist/latch-vault-signer.html | cut -c1-64)
 [ "\$WANT" = "\$GOT" ] || { echo "signer hash \$GOT does not match the manifest \$WANT"; rm -rf "\$STAGE"; exit 1; }
 grep -q "\$GOT" js/config.js || { echo "app/js/config.js names another signer hash"; rm -rf "\$STAGE"; exit 1; }
 cp ../pq/dist/latch-vault-signer.html "\$STAGE/"
+# the signer v2 and hot signer (ops/apply-signer-v2.sh): each hash must match the manifest, and the signer v2's config.js
+if [ -n "$V2FILES" ]; then
+  for f in latch-vault-signer-v2.html:signerV2 latch-hot-signer.html:hotSigner; do
+    FN=\${f%%:*} K=\${f##*:}
+    WANT=\$(node -e 'console.log(require("../pq/dist/manifest.json")[process.argv[1]].sha256)' \$K)
+    GOT=\$(sha256sum ../pq/dist/\$FN | cut -c1-64)
+    [ "\$WANT" = "\$GOT" ] || { echo "\$FN hash \$GOT does not match the manifest \$WANT"; rm -rf "\$STAGE"; exit 1; }
+    cp ../pq/dist/\$FN "\$STAGE/"
+  done
+  grep -q "\$(sha256sum ../pq/dist/latch-vault-signer-v2.html | cut -c1-64)" js/config.js || { echo "app/js/config.js names another signer v2 hash"; rm -rf "\$STAGE"; exit 1; }
+fi
 chmod -R a+rX "\$STAGE"
 if [ -d $LIVE ]; then mv $LIVE $LIVE.prev-\$(date +%s); fi
 mv "\$STAGE" $LIVE

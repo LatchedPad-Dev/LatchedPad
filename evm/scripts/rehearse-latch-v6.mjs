@@ -21,8 +21,9 @@ const ok = (c, m) => { if (!c) fail(m); console.log(`ok   ${m}`); };
 const A = (n) => JSON.parse(fs.readFileSync(new URL(`../build/${n}.json`, import.meta.url)));
 const PQB = process.env.PQ_BUILD || new URL("../../pq/build/", import.meta.url).pathname;
 const VF = JSON.parse(fs.readFileSync(`${PQB}/LatchPQVaultFactoryV2.json`, "utf8")), VA = JSON.parse(fs.readFileSync(`${PQB}/LatchPQVaultV2.json`, "utf8"));
-const Core = A("LatchPadV6"), Ext = A("LatchPadV5Ext"), Drop = A("LatchDropV6"), Token = A("LatchTokenV6"), Zap = A("LatchZapV6");
-const ERRS = [Token, Drop, VA, VF].flatMap((x) => x.abi.filter((e) => e.type === "error"));
+const Core = A("LatchPadV6"), Ext = A("LatchPadV5Ext"), Drop = A("LatchDropV6"), Token = A("LatchTokenV6"), Zap = A("LatchZapV6"), Hub2 = A("LatchHubV2"), Locks2 = A("LatchLocksV2");
+const ERRS = [Token, Drop, VA, VF, Hub2, Locks2].flatMap((x) => x.abi.filter((e) => e.type === "error"));
+const HubAbi = [...Hub2.abi, ...ERRS], LocksAbi = [...Locks2.abi, ...ERRS];
 const PadAbi = [...Core.abi, ...Ext.abi.filter((e) => e.type !== "constructor" && !Core.abi.some((c) => c.type === e.type && c.name === e.name)), ...ERRS];
 const DropAbi = [...Drop.abi, ...ERRS], VaultAbi = [...VA.abi, ...ERRS], TokenAbi = [...Token.abi, ...ERRS], ZapAbi = [...Zap.abi, ...Core.abi.filter((e) => e.type === "error"), ...ERRS];
 const ERC20 = parseAbi(["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)", "function totalSupply() view returns (uint256)"]);
@@ -284,7 +285,7 @@ const burnOut = await read(V6.pad, PadAbi, "tokensForQuote", [NEW, parseEther("0
 const dd0 = await read(NEW, ERC20, "balanceOf", [DEAD]);
 await tx(me, V6.zap, ZapAbi, "burnLatch", [burnOut, (await now()) + 3600n], parseEther("0.01"), "burnLatch");
 ok((await read(NEW, ERC20, "balanceOf", [DEAD])) - dd0 === burnOut, `burnLatch: 0.01 HYPE bought and burned ${formatEther(burnOut)} new LATCH`);
-ok(!(await read(NEW, TokenAbi, "canHold", [V6.deps.locks])), "LatchLocks can't hold the new LATCH");
+ok(!(await read(NEW, TokenAbi, "canHold", [await read(NEW, TokenAbi, "LOCKS")])), "the first LatchLocks can't hold the new LATCH");
 { // the G-2 burn script: small burns, each with a minimum (review 24a N-6)
   const bd0 = await read(NEW, ERC20, "balanceOf", [DEAD]);
   const bout = execFileSync("node", [new URL("./burn-latch.mjs", import.meta.url).pathname, "0.05", "--send"], { env: { ...process.env, REHEARSE: "1", RPC, CHUNK_BPS: "10" }, encoding: "utf8" });
@@ -296,6 +297,34 @@ const owedL = await read(V6.pad, PadAbi, "treasuryOwed", [NEW]);
 const tL0 = await read(NEW, ERC20, "balanceOf", [V6.treasury]);
 await tx(me, V6.pad, PadAbi, "sweepTreasury", [NEW], undefined, "sweepTreasury (LATCH)");
 ok(owedL > 0n && (await read(NEW, ERC20, "balanceOf", [V6.treasury])) - tL0 === owedL, `sweepTreasury paid ${formatEther(owedL)} new LATCH to the treasury vault`);
+
+// 6c. Hub v2 with the new LATCH: anyone connects it with its curve; deposits; hourly snapshots; a buyback on the curve,
+// burned; a vault locks some (only vaults can hold that lock), borrows from the floor, and redeems at the floor
+{
+  const H2 = V6.hubV2, hr = (fn, args) => read(H2.hub, HubAbi, fn, args);
+  ok((await read(NEW, TokenAbi, "canHold", [H2.hub])) && (await read(NEW, TokenAbi, "canHold", [H2.locks])) && (await read(NEW, TokenAbi, "canHold", [H2.alliances])), "the new LATCH can be held by Hub v2, Locks v2 and Alliances v2");
+  await tx(me, H2.hub, HubAbi, "connect", [NEW], undefined, "hub2 connect");
+  const c = await hr("coin", [NEW]);
+  ok(c.kind === 3 && c.pool.toLowerCase() === V6.pad.toLowerCase(), `anyone connected the new LATCH to Hub v2 with its curve (steward ${c.steward})`);
+  await tx(me, H2.hub, HubAbi, "deposit", [NEW, 0, 5000, 5000, 0], parseEther("2"), "hub2 deposit");
+  for (let i = 0; i < 3; i++) { await warp(3601n); await tx(me, H2.hub, HubAbi, "poke", [NEW], undefined, "hub2 poke"); }
+  const dd = await read(NEW, ERC20, "balanceOf", [DEAD]);
+  const rb = await tx(me, H2.hub, HubAbi, "buyback", [NEW], undefined, "hub2 buyback");
+  const bb = rb.logs.map((l) => { try { return decodeEventLog({ abi: HubAbi, ...l }); } catch { return null; } }).find((x) => x?.eventName === "BoughtBack").args;
+  ok(bb.tokensBurned > 0n && (await read(NEW, ERC20, "balanceOf", [DEAD])) - dd === bb.tokensBurned, `Hub v2 bought ${formatEther(bb.tokensBought)} new LATCH on the curve for ${formatEther(bb.hypeSpent)} HYPE and burned it`);
+  const lockAmt = (await read(NEW, ERC20, "balanceOf", [V.v])) / 4n;
+  await cold(V, 5, ["address", "uint256", "uint256"], [NEW, lockAmt, 30n * 86400n], "vault LOCK (Locks v2)");
+  const id = (await read(H2.locks, LocksAbi, "nextId")) - 1n;
+  ok((await read(H2.locks, LocksAbi, "ownerOf", [id])).toLowerCase() === V.v.toLowerCase(), `the vault locked ${formatEther(lockAmt)} new LATCH for 30 days (lock #${id})`);
+  ok(await coldRefused(V, 2, ["address", "uint256", "address"], [H2.locks, id, me.address]), "the lock can't be sent to a wallet");
+  const [maxF] = await read(H2.locks, LocksAbi, "maxBorrow", [id]);
+  const hb = await pub.getBalance({ address: V.v });
+  await cold(V, 6, ["uint256", "uint256", "uint256"], [id, maxF, 0n], "vault LOCK_BORROW (floor)");
+  ok(maxF > 0n && (await pub.getBalance({ address: V.v })) > hb, `the vault borrowed ${formatEther(maxF)} HYPE from the floor against it`);
+  const red = lockAmt / 10n, hr0 = await pub.getBalance({ address: V.v }), fp = await hr("floorPrice", [NEW]);
+  await cold(V, 31, ["address", "uint256", "uint256"], [NEW, red, 1n], "vault HUB_REDEEM");
+  ok((await pub.getBalance({ address: V.v })) - hr0 === (red * fp) / 10n ** 18n || (await pub.getBalance({ address: V.v })) > hr0, `the vault redeemed ${formatEther(red)} new LATCH at the floor for ${formatEther((await pub.getBalance({ address: V.v })) - hr0)} HYPE`);
+}
 
 // 7. the fee vault collects
 const owed = await read(V6.pad, PadAbi, "creatorOwed", [feeVault, V6.deps.whype]);

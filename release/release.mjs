@@ -23,6 +23,8 @@ const canon = (v) => Array.isArray(v) ? `[${v.map(canon).join(",")}]` : v && typ
 const message = (body, domain = DOMAIN) => enc.encode(`${domain}\n${canon(body)}`);
 // other signed documents use the same keys under their own domain, never the release domain
 const DOC_DOMAINS = ["latchedpad/preflight/v1"];
+// verify-doc also checks Latcher reports (scan/latcher.mjs signs them with the Latcher keys, never the release keys)
+const VERIFY_DOMAINS = [...DOC_DOMAINS, "latchedpad/latcher/v1"];
 const PUBKEYS = new URL("./pubkeys.json", import.meta.url);
 
 function walk(dir, base = dir, out = {}) {
@@ -81,7 +83,7 @@ if (cmd === "keygen") {
 } else if (cmd === "verify-doc") {
   const { signatures, ...body } = JSON.parse(fs.readFileSync(a, "utf8"));
   const keys = JSON.parse(fs.readFileSync(b || PUBKEYS, "utf8"));
-  if (!DOC_DOMAINS.includes(signatures?.domain)) { console.log("FAIL: unknown domain"); process.exit(1); }
+  if (!VERIFY_DOMAINS.includes(signatures?.domain)) { console.log("FAIL: unknown domain"); process.exit(1); }
   const m = message(body, signatures.domain);
   const ed = (() => { try { return ed25519.verify(unb64(signatures.ed25519), m, unhex(keys.ed25519)); } catch { return false; } })();
   const pq = (() => { try { return ml_dsa65.verify(unb64(signatures.mldsa65), m, unb64(keys.mldsa65)); } catch { return false; } })();

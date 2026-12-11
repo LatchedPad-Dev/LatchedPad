@@ -1,5 +1,5 @@
-// Rehearses a full Latch Raise on a private fork of Elysium mainnet, with Elysium's real USDC and real Uniswap v3:
-// deploy, open a raise, buy in, close, claim, trade the pool, collect fees, redeem, pay the project, and a raise that
+// Rehearses a full Latch Raise on a private fork of Elysium mainnet, with Elysium's real USDC: deploy, open a raise,
+// buy in, close, claim, trade the raise's own pool (fees to the floor), redeem, pay the project, and a raise that
 // misses its minimum and refunds. Buyers get USDC on the fork from a large holder (the v4 PoolManager), which only
 // changes the fork. Nothing here sends anything to the real chain.
 //   node scripts/rehearse-raise.mjs
@@ -10,13 +10,11 @@ import { createPublicClient, createWalletClient, createTestClient, http, parseEt
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
 const PORT = 18562, RPC = `http://127.0.0.1:${PORT}`, FORK = "https://rpc.elysium.kinetiq.xyz";
-const USDC = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65", FACTORY = "0x1707327F626496A7b5b3872e7E4d2879Df7d7a9f", NPM = "0xF025e0Fe9E331A0eF05c2ad3C4E9C64b625cda6f";
+const USDC = "0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65";
 const WHALE = "0xE2e105d3F7209A9DA11f83cCf3E7398a753823F1"; // Uniswap v4 PoolManager: holds ~$500k USDC
 const A = (n) => JSON.parse(fs.readFileSync(new URL(`../build/${n}.json`, import.meta.url)));
-const Raise = A("LatchRaise"), Trader = A("MockV3Trader");
+const Raise = A("LatchRaise");
 const ERC20 = parseAbi(["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)", "function transfer(address,uint256) returns (bool)", "function totalSupply() view returns (uint256)", "function decimals() view returns (uint8)"]);
-const FAC = parseAbi(["function getPool(address,address,uint24) view returns (address)"]);
-const POOL = parseAbi(["function slot0() view returns (uint160,int24,uint16,uint16,uint16,uint8,bool)", "function fee() view returns (uint24)"]);
 const chain = defineChain({ id: 31337, name: "Elysium fork", nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 }, rpcUrls: { default: { http: [RPC] } } });
 const pub = createPublicClient({ chain, transport: http(RPC, { timeout: 600_000 }) });
 const tc = createTestClient({ chain, mode: "hardhat", transport: http(RPC, { timeout: 600_000 }) });
@@ -53,9 +51,8 @@ for (const [a, amt] of [[alice, 60_000n], [bob, 40_000n], [carol, 20_000n], [tra
 
 console.log("\n1. wiring");
 check((await read(USDC, ERC20, "decimals")) === 6, "Elysium USDC has 6 decimals");
-const raise = await deploy(Raise, [USDC, FACTORY, NPM]);
-const tr = await deploy(Trader);
-check((await R("usdc")).toLowerCase() === USDC.toLowerCase() && (await R("positions")).toLowerCase() === NPM.toLowerCase(), "LatchRaise deployed, wired to USDC, the v3 factory and the position manager");
+const raise = await deploy(Raise, [USDC]);
+check((await R("usdc")).toLowerCase() === USDC.toLowerCase(), "LatchRaise deployed, wired to Elysium's USDC");
 
 console.log("\n2. a $100k raise");
 await send(deployer, raise, Raise.abi, "create", ["Fork Project", "FORK", 20_000n * D, 100_000n * D, 0n, 0n, 7n * DAY, project.address]);
@@ -65,31 +62,29 @@ await put(alice, 50_000n * D);
 await put(bob, 30_000n * D);
 await put(carol, 20_000n * D);
 check((await info(id)).raised === 100_000n * D, "buyers put in $100,000 of real USDC (exact amounts arrive)");
-await send(deployer, raise, Raise.abi, "close", [id, keccak256("0x01")]);
+await send(deployer, raise, Raise.abi, "close", [id]);
 const { token } = await info(id);
-const pool = await read(FACTORY, FAC, "getPool", [token, USDC, 10000]);
-const [sp] = await read(pool, POOL, "slot0");
-const tokenFirst = token.toLowerCase() < USDC.toLowerCase();
-const price = tokenFirst ? Number(sp) ** 2 / 2 ** 192 * 1e12 : 2 ** 192 / Number(sp) ** 2 * 1e12;
-check(Math.abs(price - 0.001) < 1e-9, `closed: the pool trades at $${price.toFixed(6)} a token on Elysium's Uniswap v3, 1% tier`);
-check((await read(pool, POOL, "fee")) === 10000, "the pool's fee is 1%");
+check((await R("poolPrice", [token])) === 1_000n, "closed: the token's pool in LatchRaise trades at $0.001");
 const floor0 = await R("floorOf", [token]);
-check(floor0 >= 50_000n * D && floor0 < 50_000n * D + 10n, `floor ${usd(floor0)}, pool ${usd(await bal(USDC, pool))} + ${(Number(await bal(token, pool)) / 1e24).toFixed(2)}M tokens, project ${usd((await info(id)).projectTotal)}`);
+const [pu, pt] = await R("poolOf", [token]);
+check(floor0 === 50_000n * D && pu === 25_000n * D && pt === 25_000_000n * E, `floor ${usd(floor0)}, pool ${usd(pu)} + ${(Number(pt) / 1e24).toFixed(2)}M tokens, project ${usd((await info(id)).projectTotal)}`);
 const fp0 = await R("floorPrice", [token]);
-check(fp0 >= 400n && fp0 <= 401n, `floor per token $${Number(fp0) / 1e6}`);
+check(fp0 === 400n, `floor per token $${Number(fp0) / 1e6}`);
 for (const a of [alice, bob, carol]) await send(a, raise, Raise.abi, "claim", [id]);
 check((await bal(token, alice)) === 50_000_000n * E, "alice claims 50M tokens for $50,000");
 
 console.log("\n3. trading, fees and redeems");
-await send(trader, USDC, ERC20, "approve", [tr, MAXU]);
-await send(trader, token, ERC20, "approve", [tr, MAXU]);
-await send(trader, tr, Trader.abi, "trade", [pool, !tokenFirst, 15_000n * D]); // buy with USDC
-await send(trader, tr, Trader.abi, "trade", [pool, tokenFirst, await bal(token, trader)]); // sell it all back
+const FAR = 2n ** 63n;
+await send(trader, USDC, ERC20, "approve", [raise, MAXU]);
+await send(trader, token, ERC20, "approve", [raise, MAXU]);
+const [bq] = await R("buyQuote", [token, 15_000n * D]);
+await send(trader, raise, Raise.abi, "buy", [token, 15_000n * D, bq, trader.address, FAR]); // buy with USDC
 const supply1 = await read(token, ERC20, "totalSupply");
-await send(deployer, raise, Raise.abi, "collect", [id]);
+const [sq] = await R("sellQuote", [token, await bal(token, trader)]);
+await send(trader, raise, Raise.abi, "sell", [token, await bal(token, trader), sq, trader.address, FAR]); // sell it all back
 const floor1 = await R("floorOf", [token]);
-check(floor1 - floor0 >= 145n * D, `collect: ${usd(floor1 - floor0)} of USDC fees into the floor`);
-check(supply1 - (await read(token, ERC20, "totalSupply")) > 0n, `collect: ${(Number(supply1 - (await read(token, ERC20, "totalSupply"))) / 1e18).toLocaleString()} fee tokens burned`);
+check(floor1 - floor0 === 150n * D, `the buy's whole 1% fee is in the floor: ${usd(floor1 - floor0)}`);
+check(supply1 - (await read(token, ERC20, "totalSupply")) === (bq + 99n) / 100n, `the sell's 1% fee is burned: ${(Number(supply1 - (await read(token, ERC20, "totalSupply"))) / 1e18).toLocaleString()} tokens`);
 const fp1 = await R("floorPrice", [token]);
 check(fp1 > fp0, `floor per token rose to $${Number(fp1) / 1e6}`);
 const amt = 10_000_000n * E, q = await R("redeemQuote", [token, amt]);
@@ -115,8 +110,8 @@ const c0 = await bal(USDC, carol);
 await send(carol, raise, Raise.abi, "refund", [id2]);
 check((await bal(USDC, carol)) - c0 === 1_000n * D, "carol gets her $1,000 back");
 
-const owe = (await R("floorOf", [token])) + 0n; // the project is paid in full; the short raise is refunded
-check((await bal(USDC, raise)) === owe, `LatchRaise holds exactly the floor: ${usd(owe)}`);
+const owe = (await R("floorOf", [token])) + (await R("poolOf", [token]))[0]; // the project is paid in full; the short raise is refunded
+check((await bal(USDC, raise)) === owe, `LatchRaise holds exactly the floor and the pool: ${usd(owe)}`);
 console.log(`\nREHEARSAL OK: ${ok} checks on a fork of Elysium`);
 stopNode();
 process.exit(0);

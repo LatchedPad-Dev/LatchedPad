@@ -1,1 +1,1 @@
-{"name":"latchscan","private":true,"type":"module","dependencies":{"viem":"2.21.55"}}
+{"name":"latchscan","private":true,"type":"module","dependencies":{"viem":"2.21.55","@noble/curves":"2.4.0","@noble/post-quantum":"0.7.1"}}

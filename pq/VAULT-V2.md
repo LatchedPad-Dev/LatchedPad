@@ -67,7 +67,9 @@ A v2 vault is an EIP-1167 clone made by `LatchPQVaultFactoryV2`, with its whole 
   - 27 UNFREEZE;
   - 28 ACK_FREEZE (claim);
   - 29 DISPUTE_FREEZE (claim);
-  - 30 BOUNTY_WITHDRAW (to, amount).
+  - 30 BOUNTY_WITHDRAW (to, amount);
+  - 31 HUB_REDEEM (token, amount, minOut): approves Hub v2 for exactly `amount`, redeems the coins at the Rising Floor, and resets the approval to zero. The floor's HYPE comes back to the vault. Added with Hub v2 (evm/contracts/LatchHubV2.sol), because a vault has no generic call and a vaults-only coin can only be redeemed from a vault.
+- **Hub v2:** the implementation's HUB, LOCKS and ALLIANCES immutables are Hub v2, Locks v2 and Alliances v2, deployed first by deploy-v6.mjs. The lock kinds (4 LOCK_WITHDRAW, 5 LOCK, 6 LOCK_BORROW, 7 LOCK_LIST, and the lock ids in 3 EXIT), the Hub and alliance kinds (12 to 18) and 31 HUB_REDEEM act on those. Locks v2 has no lender loans, so LOCK_BORROW's `fromLenders` must be zero, and it refuses to list a lock of a vaults-only coin. Kinds 8 and 9 (LEND_DEPOSIT, LEND_WITHDRAW) keep the first Hub's lender pool (LatchLendV2), whose new lending the site keeps closed.
 - **What "value-moving" covers:** every kind except the safety kinds. Under COMMITTED a BUY waits too, because a buy on a pool someone has moved can be a way to take HYPE out, and ADD_FREEZE waits too, because a stolen leaf could add its own hash and collect the bounty escrow at once.
 
 **Hot key limits:**

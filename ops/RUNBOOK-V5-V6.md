@@ -10,11 +10,35 @@ Status of every step is at the end of its line. Done means sent and read back.
 
 Each line is one step; the sections below explain each. Nothing on this list sends anything to mainnet until the operator runs a `--send` line or presses send in his wallet. Placeholders in `<angle brackets>` come from the step before.
 
-**Everything is staged (2026-12-08); steps 1 to 18 can run in order.** v5 is `evm-ccde248.tar` (v5 unchanged since review 24's fixes, which review 24a confirmed). v6 and vault v2 are `v6-9941057.tar` (reviews 24, 24a and 24b, every finding fixed; the fork rehearsal passed on this code). LatchScan's v6 files and g11 are staged on web-host.
+**Hub v2 (2026-12-09):** Hub v2, Locks v2 and Alliances v2 now deploy first in step 10, with vault v2 and v6, so Hub v2, the vaults and the Latchers go live together (audits/26). The separate review of Hub v2 (audits/27) found 3 medium and 4 low; all are fixed in 8ca7307 (the fixes are listed at the end of audits/27). Staged 2026-12-09 from commit 8ca7307: `v6-8ca7307.tar` (sha256 5a20823b…df1e) and the new g8a on ops-host; g11, g12 and LatchScan's files (with Hub v2 and the Latchers' Hub v2 routines) on web-host. Steps 9 and 10 use `v6-8ca7307.tar`; `v6-b951c0c.tar` and `v6-9941057.tar` are superseded. v5 (`evm-ccde248.tar`) is unchanged.
+
+**Everything is staged (2026-12-09); steps 1 to 18 can run in order.** v5 is `evm-ccde248.tar` (v5 unchanged since review 24's fixes, which review 24a confirmed). Hub v2, vault v2 and v6 are `v6-8ca7307.tar` (vault v2 and v6: reviews 24, 24a and 24b, every finding fixed; Hub v2: author review audits/26 and separate review audits/27, every finding fixed; the fork rehearsal passed on this code). LatchScan's v6 and Hub v2 files, g11 and g12 are staged on web-host.
+
+## Run it all: `ops/go-live.sh` (2026-12-10)
+
+Steps 3 to 15 now run as two commands from the operator's PC, in the app's Terminal panel (it opens in the project folder). Each step checks what the step before left, runs its dry run, checks it, then sends, and stops at the first mismatch. Running the same command again carries on from the first step not done; a deploy that stopped partway (the deploy key's nonce moved) stops the run so Claude can check what landed (review 27 N-3). Every run writes `latch-go-live-*.log` in the operator's home folder.
+
+1. **Step 1:** top up the deploy key. Part 1 checks the balance first and stops if it is short (2026-12-10: 0.023 HYPE held, about 0.056 needed at 0.5 gwei).
+2. **Step 2, offline:** vault v1 with the signer v1; save the Policy box as `latch-vault-policy.json` in the home folder.
+3. **Part 1** (steps 3 to 12: vault v1, v5, the runner, LatchScan v5, g8a, Hub v2 + vault v2 + v6, LatchScan v6, the Latchers, then the site with v5, v6, Hub v2, the Latcher keys and the mainnet signer v2, published and signed):
+   ```powershell
+   & "C:\Program Files\Git\bin\bash.exe" ops/go-live.sh part1 <Latch's vault>
+   ```
+   It ends by putting `latch-vault-signer-v2.html` in the home folder and printing its SHA-256.
+4. **Step 13, offline:** vault v2 with that signer v2; save the Policy box as `latch-vault-v2-policy.json` in the home folder.
+5. **Part 2** (step 14, vault v2; step 15, the launch page, which sends nothing):
+   ```powershell
+   & "C:\Program Files\Git\bin\bash.exe" ops/go-live.sh part2 <Latch's vault v2>
+   ```
+6. **Step 16:** announce the move, then press Send on `latch-v6-launch.html` (home folder) from the steward's wallet. Steps 17 and 18 stay as below.
+
+`ops/go-live.sh status` shows what is done; `ops/go-live.sh selftest` checks the record, chain and marker helpers and sends nothing (passed 2026-12-10). The pieces that were Claude's by hand are now scripts: `ops/apply-latchers.sh` (the Latcher public keys from web-host into `config.js` and `release/latcher-pubkeys.json`) and `ops/apply-signer-v2.sh` (the vault v2 addresses into the signer v2, both v2 signer pages built, `SIGNER2` set); `deploy.sh` publishes the signer v2 and hot signer once `SIGNER2` is set. Both were tested on copies with the fork record and a test publish folder on web-host. Claude still checks the live pages and commits the site changes after each part, from the log.
+
+The steps below are the same steps one at a time, for running by hand.
 
 | # | Who | Step | Section |
 |---|---|---|---|
-| 0 | Claude | Done 2026-12-08: `evm-ccde248.tar`, `v6-9941057.tar` and g4 to g10 on ops-host; g7, g11 and the scan files on web-host | 1.4, 3.1 |
+| 0 | Claude | Done 2026-12-09: `evm-ccde248.tar`, `v6-8ca7307.tar` (with Hub v2) and g4 to g10 on ops-host; g7, g11, g12 and the scan files (with the Latchers and Hub v2) on web-host | 1.4, 3.1 |
 | 1 | The operator | Top up the deploy key to about 0.1 HYPE | 1.1 |
 | 2 | The operator, offline | Make Latch's vault v1 with the signer v1 | 1.2 |
 | 3 | The operator | Deploy that vault (g4) | 1.3 |
@@ -24,8 +48,9 @@ Each line is one step; the sections below explain each. Nothing on this list sen
 | 7 | The operator | LatchScan indexes v5 (g7, web-host) | 1.7 |
 | 8 | Claude | Site to v5: apply-v5, deploy, sign the release | 1.8 |
 | 9 | The operator | Check the staged v6 code (g8a) | 3.2 |
-| 10 | The operator | Deploy vault v2 and v6 (g8) | 3.3 |
-| 11 | The operator | LatchScan indexes v6 and vault v2s (g11, web-host) | 3.3b |
+| 10 | The operator | Deploy Hub v2, vault v2 and v6 (g8) | 3.3 |
+| 11 | The operator | LatchScan indexes v6, vault v2s and Hub v2 (g11, web-host) | 3.3b |
+| 11b | The operator | Latchers: their keys and service (g12, web-host); send Claude the two public keys it prints | 3.3c |
 | 12 | Claude | Site to v6 (apply-v6), the mainnet signer v2 and hot signer, deploy, sign the release | 3.4 |
 | 13 | The operator, offline | Make Latch's vault v2 with the signer v2 | 3.5 |
 | 14 | The operator | Deploy it (g9) | 3.6 |
@@ -33,6 +58,7 @@ Each line is one step; the sections below explain each. Nothing on this list sen
 | 16 | The operator | Announce the move, then launch the new LATCH from the steward wallet (not before 2026-12-09 08:33 UTC) | 3.8 |
 | 17 | The operator, optional | The seed buy (g10) | 3.8b |
 | 18 | The operator, when there is buyback HYPE | Burn the new LATCH with it (G-2) | 3.10 |
+| 19 | The operator, then Claude | Test 3: one coin launched on v6 from the site, end to end | 3.11 |
 
 The commands themselves, in the same order:
 
@@ -57,7 +83,7 @@ ssh ops-host "bash /srv/latch-staging/g6-runner.sh <Latch's vault> --buyback-v2"
 ssh web-host "bash /srv/latch-staging/g7-scan-v5.sh <v5 pad>"
 ```
 ```powershell
-ssh ops-host "bash /srv/latch-staging/g8a-stage-v6.sh /srv/latch-staging/v6-9941057.tar"
+ssh ops-host "bash /srv/latch-staging/g8a-stage-v6.sh /srv/latch-staging/v6-8ca7307.tar"
 ```
 ```powershell
 ssh ops-host "bash /srv/latch-staging/g8-v6.sh"
@@ -66,7 +92,10 @@ ssh ops-host "bash /srv/latch-staging/g8-v6.sh"
 ssh ops-host "bash /srv/latch-staging/g8-v6.sh --send"
 ```
 ```powershell
-ssh web-host "bash /srv/latch-staging/g11-scan-v6.sh <v6 pad> <vault v2 factory> <v6 deploy block>"
+ssh web-host "bash /srv/latch-staging/g11-scan-v6.sh <v6 pad> <vault v2 factory> <v6 deploy block> <hub v2>"
+```
+```powershell
+ssh web-host "bash /srv/latch-staging/g12-latchers.sh"
 ```
 ```powershell
 Get-Content -Raw "$HOME\latch-vault-v2-policy.json" | ssh ops-host "cat > /srv/latch-vault-v2-policy.json"
@@ -182,10 +211,12 @@ v6 is built and rehearsed but not reviewed by anyone but its author. These come 
 | v5 live and settled (Part 1) | waiting on Part 1 |
 | Vault v2: author review (audits/23) | done, 2 medium and 2 low fixed |
 | Vault v2 and v6: a separate review | done: reviews 24, 24a and 24b (the recheck, 2026-12-08), every finding fixed in 9941057 |
+| Hub v2: author review (audits/26) | done 2026-12-09 (b951c0c) |
+| Hub v2: a separate review (audits/27) | done 2026-12-09: 3 medium, 4 low and 9 notes, every one fixed or answered in 8ca7307, the PoCs kept as tests |
 | Vault v2: symbolic proofs of I1 to I6 (PLAN-V5-V6.md 3.1) | not started. The operator may decide to ship on the reviews alone |
 | Site and LatchScan for v6 | built 2026-12-08: launch and coin pages, `ops/apply-v6.sh`, LatchScan's v6 pad and vault v2 pages and feeds, `g11-scan-v6.sh` |
 | Announce LATCH's move to holders, with the window, well before it opens | The operator's timing |
-| Fork rehearsal of Parts 1 and 3 | passed 2026-12-08 (below) |
+| Fork rehearsal of Parts 1 and 3 | passed 2026-12-08, and again 2026-12-09 with Hub v2 (below) |
 | Old LATCH 7 days on the Hub (the drop's gate) | opens 2026-12-09 08:33 UTC |
 | The operator's decisions G-1 to G-4 (below) | G-1, G-2 and G-3 decided 2026-12-07. G-4 needs nothing before launch. G-5: the seed buy (3.8b) is optional, and there's no HYPE for it now |
 
@@ -249,27 +280,30 @@ v6 is built and rehearsed but not reviewed by anyone but its author. These come 
 
 ### 3.1 Claude: stage v6 on ops-host
 
-Claude staged a `git archive` of `evm/` and `pq/` from commit 9941057 at `/srv/latch-staging/v6-9941057.tar` (2026-12-08). Then:
+Claude staged a `git archive` of `evm/` and `pq/` from commit 8ca7307 (Hub v2 with the review 27 fixes) at `/srv/latch-staging/v6-8ca7307.tar` (2026-12-09; it replaces `v6-b951c0c.tar` and `v6-9941057.tar`). Then:
 
 ### 3.2 the operator: check the staged code
 
 ```powershell
-ssh ops-host "bash /srv/latch-staging/g8a-stage-v6.sh /srv/latch-staging/v6-9941057.tar"
+ssh ops-host "bash /srv/latch-staging/g8a-stage-v6.sh /srv/latch-staging/v6-8ca7307.tar"
 ```
-It compiles vault v2 and v6, and runs their tests, v5's tests and the ports check. It sends nothing. The last line starts with `STAGED`.
+It compiles Hub v2, vault v2 and v6, and runs their tests, v5's tests and the ports check. It sends nothing. The last line starts with `STAGED`.
 
-### 3.3 the operator: deploy vault v2 and v6 (mainnet)
+### 3.3 the operator: deploy Hub v2, vault v2 and v6 (mainnet)
 
 ```powershell
 ssh ops-host "bash /srv/latch-staging/g8-v6.sh"
 ```
 The dry run prints every address it will deploy:
+- Hub v2, Locks v2 and Alliances v2 (and the v4 PoolManager and Montra hook it copies from the first Hub);
 - the vault v2 factory, its verifier and implementation;
 - the drop, the token implementation, the ext, the v6 pad and its zap (LatchZapV6, for wallets trading coins paired with the new LATCH).
 
-The factory names the pad ahead of time, so the script stops if the key's nonce moves.
+Hub v2 and the factory name the pad ahead of time, so the script stops if the key's nonce moves. It also saves `deployments/99901-hub2.json`.
 
-The rehearsal of 2026-12-07 (with the LATCH pairs, the zap and the review 24 fixes) used 23.3M gas for the seven contracts, about 0.012 HYPE at 0.5 gwei. The script stops unless the key holds 1.5 times its gas limits (39.5M gas): about 0.03 HYPE at 0.5 gwei, 0.06 at 1 gwei. Check the gas price on the day and top up to match. Then:
+If the send stops partway (an RPC error, the nonce moved), don't re-run it. Send Claude the log. Contracts that already landed stay on mainnet unused: Claude marks them "do not use" in the run log, and they are never published or put in the site (review 27 N-3). A new run then deploys all ten again, from the key's new nonce.
+
+The rehearsal of 2026-12-09 (with Hub v2) used 33.4M gas for the ten contracts, about 0.017 HYPE at 0.5 gwei. The script stops unless the key holds 1.5 times its gas limits (81M gas): about 0.041 HYPE at 0.5 gwei, 0.081 at 1 gwei. Check the gas price on the day and top up to match. Then:
 ```powershell
 ssh ops-host "bash /srv/latch-staging/g8-v6.sh --send"
 ```
@@ -277,18 +311,38 @@ Send Claude the `LIVE` line.
 
 ### 3.3b the operator: LatchScan indexes v6 coins and vault v2s
 
-The three values are on the `LIVE` line of 3.3 (the v6 pad, the vault v2 factory) and in the record (`deployedAtBlock`).
+The four values are on the `LIVE` line of 3.3 (Hub v2, the vault v2 factory, the v6 pad) and in the record (`deployedAtBlock`).
 ```powershell
-ssh web-host "bash /srv/latch-staging/g11-scan-v6.sh <v6 pad> <vault v2 factory> <v6 deploy block>"
+ssh web-host "bash /srv/latch-staging/g11-scan-v6.sh <v6 pad> <vault v2 factory> <v6 deploy block> <hub v2>"
 ```
 The last lines say both services are active and the API answers. It backs up the old files first and says how to go back.
 
+### 3.3c the operator: Latchers (g12)
+
+One AI agent per coin (PLAN-LATCHERS.md): for v5 and v6 coins it runs the rolls, holder payouts, stage moves and
+buy-and-burns from each coin's own gas wallet, which Latch's runner doesn't do for those launchers; for v4, v5 and v6
+coins it watches and posts signed reports. On Hub v2 it connects each v6 coin paired with HYPE (with its launch pool,
+or its curve for a vaults-only coin; v4 and v5 coins stay on the first Hub, review 27 M-2), takes the hourly price snapshot, runs the buyback when it is ready, ends finished locks
+and runs the coin's alliance. g12 reads Hub v2's address from LatchScan's settings (step 11).
+```powershell
+ssh web-host "bash /srv/latch-staging/g12-latchers.sh"
+```
+It makes three fresh random seeds in `/srv/latch-latcher-keys` on web-host (never printed), installs `latch-latchers`
+beside LatchScan, runs one dry pass, starts it, and prints the two public report keys. Send Claude that block; Claude
+puts it in `app/js/config.js` and `release/latcher-pubkeys.json` with step 12, so the coin page can check every report.
+Back up `/srv/latch-latcher-keys` like the release keys: `gas.seed` backs every coin's gas wallet.
+Each coin's gas wallet starts empty: until someone tops it up (coin page, "Top up its gas wallet", about 0.01 HYPE a
+day for a busy coin) the Latcher posts one "gas wallet is low" report a day and runs nothing. Rolls, payouts and burns
+tip the gas wallet 0.5% of what they move, so a busy coin's Latcher mostly pays for itself. For a coin paired with the
+new LATCH (which only vaults can hold) the Latcher runs them through the v6 zap, which pays the tip as HYPE.
+
 ### 3.4 Claude: the site and the v2 signers for mainnet
 
-1. `bash ops/apply-v6.sh`: reads the v6 record on ops-host, checks every address and link on chain, and writes `V6PAD` and `PQVAULT2_LIVE` (with the factory and implementation code hashes) into `app/js/config.js`.
+1. `bash ops/apply-v6.sh`: reads the v6 record on ops-host, checks every address and link on chain, and writes `V6PAD`, `PQVAULT2_LIVE` (with the factory and implementation code hashes) and `HUB2_LIVE` into `app/js/config.js`. The connect page then sends new connections to Hub v2 and opens each token on the Hub it is on.
 2. Writes the vault v2 factory and implementation into the signer v2's `DEPLOYED` line, as `apply-pq.mjs` did for v1, builds both signer pages (`pq/scripts/build-signer-v2.mjs`), and sets `SIGNER2` to the signer v2's SHA-256.
-3. `bash deploy.sh`, then `bash release/sign-release.sh`. Checks the live launch page (the "Who can hold it" option and the migration window), a coin page, and LatchScan's vault page.
-4. Sends the operator `latch-vault-signer-v2.html` and its SHA-256.
+3. Puts the Latcher public keys from step 11b in `LATCHER_KEYS_LIVE` (`app/js/config.js`) and `release/latcher-pubkeys.json`.
+4. `bash deploy.sh`, then `bash release/sign-release.sh`. Checks the live launch page (the "Who can hold it" option and the migration window), a coin page, and LatchScan's vault page.
+5. Sends the operator `latch-vault-signer-v2.html` and its SHA-256.
 
 ### 3.5 the operator, offline: make Latch's vault v2
 
@@ -386,6 +440,28 @@ If the vault's key changes (a rotation, or the hot key cleared or replaced) whil
 
 ---
 
+### 3.11 the operator, then Claude: test 3 (after step 12)
+
+One small coin launched on v6 from latchedpad.com by the operator's normal wallet (not the deploy key), to check the live
+path end to end. It costs the 0.1 HYPE launch fee plus about 0.02 HYPE of buys and gas.
+
+- The operator, on the launch page: a HYPE pair, two rules (for example Anti-bundle and a sell cooldown), one stage change,
+  and a vault v2 address as a payee (Latch's or a new one). Save the preflight report before signing the launch.
+- The operator: buy a little, wait out the cooldown, sell a little.
+- Claude checks:
+  - the coin page shows the rules, the stage and the curve chart;
+  - LatchScan lists the coin and both trades;
+  - the vault payee receives its share;
+  - the preflight report, signed with the coin's address (`bash tools/sign-preflight.sh <report> "test 3" <coin>`),
+    shows "for this coin" on the preflight page;
+  - the Latcher: the coin page's Latcher panel answers each question, its gas wallet shows; after the operator tops it up
+    with 0.01 HYPE, the next roll or payout comes from that wallet, and its reports show "signature valid" on the
+    coin page and LatchScan; `node release/release.mjs verify-doc <report.json> release/latcher-pubkeys.json` passes.
+- A vaults-only coin is optional: the new LATCH (step 16) already exercises that path.
+
+Nothing about test 3 changes a contract; if anything looks wrong, the site or LatchScan gets fixed and the coin stays
+a test coin.
+
 ## What the rehearsal shows
 
 `evm/scripts/rehearse-v6.sh` runs Parts 1 and 3 on a private fork of Elysium mainnet:
@@ -404,5 +480,13 @@ It passed on 2026-12-08 on the final code (commit f0551be), with mainnet state u
 - The 770M nobody swapped for went to the burn address.
 
 Gas figures and the two things it found (the 7-day gate date and G-5) are in PLAN-V5-V6.md 3.9.
+
+It passed again on 2026-12-09 with Hub v2 (the code of b951c0c), and again after the review 27 fixes (Hub v2 5.05M gas, the ten contracts about 33.5M). `deploy-v6.mjs` put Hub v2, Locks v2 and Alliances v2 first and all ten contracts at their predicted addresses (33.4M gas). Then:
+- anyone connected the new LATCH to Hub v2 with its curve;
+- a Hub v2 buyback bought on the curve and burned what it bought;
+- a vault locked new LATCH on Locks v2 and couldn't send the lock to a wallet;
+- the vault borrowed from the floor and redeemed at the floor (HUB_REDEEM).
+
+A Latcher run against the same fork connected a v5 coin, took hourly prices, ran buybacks and ended a finished lock (audits/26). Since review 27, Hub v2 refuses v4 and v5 coins and the Latcher connects only v6 coins.
 
 To run it again on ops-host, from `/srv/v6/evm`: `bash scripts/rehearse-v6.sh`. It takes about 10 minutes and sends nothing to mainnet.

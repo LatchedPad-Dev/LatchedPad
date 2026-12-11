@@ -103,6 +103,8 @@ export function vaultAddress(Pol, chainId, factory, implementation) {
 export const KIND = {
   SEND_HYPE: 0, SEND_ERC20: 1, SEND_NFT: 2, EXIT: 3, LAUNCH: 11, BUY_CURVE: 19, SELL_CURVE: 20, SWAP_V3: 21, ROTATE: 22, SET_HOT: 23,
   CLEAR_HOT: 24, ADD_FREEZE: 25, REMOVE_FREEZE: 26, UNFREEZE: 27, ACK_FREEZE: 28, DISPUTE_FREEZE: 29, BOUNTY_WITHDRAW: 30, VETO: 0xff,
+  // Hub v2 (the vault's HUB, LOCKS and ALLIANCES are the Hub v2 contracts)
+  LOCK_WITHDRAW: 4, LOCK: 5, LOCK_BORROW: 6, HUB_SET_STEWARD: 12, ALLIANCE_PROPOSE: 15, ALLIANCE_SIGN: 16, HUB_REDEEM: 31,
 };
 export const HOT_KINDS = new Set([KIND.BUY_CURVE, KIND.SELL_CURVE, KIND.SWAP_V3]);
 export const payload = {
@@ -118,6 +120,13 @@ export const payload = {
   hashes: (hs) => P(["bytes32[]"], [hs]),
   claim: (id) => P(["uint256"], [BigInt(id)]),
   bountyWithdraw: (to, amount) => P(["address", "uint256"], [to, BigInt(amount)]),
+  lockWithdraw: (id, to) => P(["uint256", "address"], [BigInt(id), to]),
+  lock: (token, amount, seconds) => P(["address", "uint256", "uint256"], [token, BigInt(amount), BigInt(seconds)]),
+  lockBorrow: (id, fromFloor) => P(["uint256", "uint256", "uint256"], [BigInt(id), BigInt(fromFloor), 0n]),
+  hubSetSteward: (token, to) => P(["address", "address"], [token, to]),
+  alliancePropose: (members, burnBps) => P(["address[]", "uint16"], [members, burnBps]),
+  allianceSign: (id, token) => P(["uint256", "address"], [BigInt(id), token]),
+  hubRedeem: (token, amount, minOut) => P(["address", "uint256", "uint256"], [token, BigInt(amount), BigInt(minOut)]),
 };
 const ACTION_T = { type: "tuple", components: [{ name: "kind", type: "uint8" }, { name: "payload", type: "bytes" }] };
 export const actionHash = (kind, data) => keccak256(P([ACTION_T], [{ kind, payload: data }]));

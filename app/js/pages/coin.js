@@ -2,6 +2,8 @@ import { chrome, esc, toast } from "../ui.js";
 import { coinModules, priceHistory, feeNow, live, poolOf, rewardsInfo, payout, register, pairBalance, loadCoin, recentTrades, planBuy, quoteSell, buy, sell, wouldRefuseModule, fomoStatus, zapReady, zapQuote, zapBuy, balanceOf, wouldRefuse, creatorFeesOwed, claimFees, buybackQuote, runBuyback, wallet, explain, fmtNum, short, ago, ruleLines, ruleWords, padAddress, pub, parseEther, formatEther, RULES, bridgeAvailable, hyperBalance, bridgeToElysium, rememberReferrer, advanceStage, stageMcap, dropOpened, dropStatus, claimDrop, loyaltyFeeOf, oldCoinInfo, migrationQuote, migrateIn, releaseMigrated, formatUnits, zap6Ready, zap6Out, zap6Cost, zap6Buy, zap6Sell, zap6SellOut, migrateInto, migrateIntoNewVault, claimDropTo, canHold, policyV2, vaultV2For, vaultV2Key, policyWords, getAddress } from "../chain.js";
 import { explorer, SCAN_API } from "../config.js";
 import { tree } from "../merkle.js";
+import { ask, TOPICS, latcherFeed } from "../latcher.js";
+import { sendHype } from "../chain.js";
 import { installDefs, sigil } from "../art.js";
 
 await chrome("coin");
@@ -608,4 +610,42 @@ const MOD_WORDS = {
   setInterval(() => { if (vest.waiting && wallet.account) mine(); }, 60_000);
   await mine();
   wallet.on?.(mine);
+})();
+
+// ── the coin's Latcher (v4, v5 and v6 coins): questions answered from the chain, signed reports, its gas wallet ──
+(async () => {
+  while (!coin) await new Promise((r) => setTimeout(r, 250));
+  if (!coin.v4) return;
+  $("ltc").hidden = false;
+  const show = async (q) => {
+    $("ltc-a").innerHTML = `<div><span>Reading the chain…</span></div>`;
+    const r = await ask(coin, q, { modWords: MOD_WORDS });
+    $("ltc-a").innerHTML = r.lines.map((l) => `<div><span>${esc(l)}</span></div>`).join("");
+  };
+  $("ltc-chips").innerHTML = TOPICS.map((t) => `<button type="button" class="btn ghost" data-t="${t.id}" style="padding:4px 10px;font-size:12px">${esc(t.q)}</button>`).join("");
+  $("ltc-chips").addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (b) show(b.dataset.t); });
+  $("ltc-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("ltc-q").value.trim(); if (q) show(q); });
+  const paint = async () => {
+    const f = await latcherFeed(coin).catch(() => null);
+    if (!f) { $("ltc-keys").textContent = "No reports yet. Latchers start watching once they are switched on for this coin's launcher."; return; }
+    const keyless = f.reports.some((x) => /no Latcher key/.test(x.check.why || ""));
+    $("ltc-keys").textContent = keyless ? "Reports below aren't checked yet: the Latcher's public keys aren't published." : "Each report is checked here against the Latcher's published keys (Ed25519 and ML-DSA-65) and must name this coin.";
+    $("ltc-reports").innerHTML = f.reports.slice(0, 12).map((x) => `<li><b>${esc(x.title)}</b> <span>${esc(x.detail || "")} <small>${esc(x.at.replace("T", " ").slice(0, 16))} UTC${x.tx ? ` · <a href="${explorer("tx", x.tx)}" target="_blank" rel="noopener">tx</a>` : ""} · ${x.check.ok ? "signature valid" : `not valid: ${esc(x.check.why)}`}</small></span></li>`).join("") || "<li><span>Nothing to report yet.</span></li>";
+    const s = f.status;
+    if (s.gasWallet) {
+      $("ltc-gasbox").hidden = !s.runsRoutines;
+      $("ltc-gas").innerHTML = `Its gas wallet <a href="${explorer("address", s.gasWallet)}" target="_blank" rel="noopener">${short(s.gasWallet)}</a> holds ${fmtNum(+s.gasBalance, 4)} HYPE. Rolls, payouts and stage moves cost about 0.01 HYPE a day for a busy coin; anyone can top it up, and each roll, payout and burn tips it 0.5% of what it moves.`;
+    }
+  };
+  $("ltc-top").addEventListener("click", async () => {
+    const f = await latcherFeed(coin).catch(() => null), to = f?.status?.gasWallet;
+    const v = toWei($("ltc-amt").value);
+    if (!to || !v) return toast("Enter an amount of HYPE.");
+    $("ltc-top").disabled = true;
+    try { await sendHype(to, v); toast(`Sent ${fmtNum(+$("ltc-amt").value, 4)} HYPE to the Latcher's gas wallet.`); await paint(); }
+    catch (e) { toast(explain(e)); }
+    finally { $("ltc-top").disabled = false; }
+  });
+  await paint();
+  setInterval(paint, 60_000);
 })();
