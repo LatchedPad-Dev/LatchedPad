@@ -4,6 +4,17 @@ Design a coin on LatchedPad, launch it on Elysium, and show what programmable ru
 
 Dates, entries and winners are kept up to date on [latchedpad.com/hackathon.html](https://latchedpad.com/hackathon.html).
 
+## The first 20 launches
+
+The first 20 coins launched on LatchedPad v2, counted from midnight PST on 12 December 2026 (08:00 UTC), each get the full top-three package:
+
+- **A custom film and image card** for the coin, in the style of the LatchedPad films.
+- **Two posts** from [@latchedpad](https://x.com/latchedpad), and a slot on a Spaces or stream to walk through the launch.
+- **A place on the homepage** of latchedpad.com, and a hackathon tag on the coin's LatchScan page.
+- **A security review** of the coin's setup, published only if the team agrees.
+
+More perks are announced when the 20th coin launches. The judged contest below stays as it was.
+
 ## What winners get
 
 There are 15 winners and no cash or token prizes. 1st place is scored on market cap and volume, 2nd and 3rd are picked by a panel from all entries, and the panel then picks two winners in each of the six categories from the rest.
