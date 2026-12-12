@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latch Raise · Latch</title>
+<meta name="description" content="Latch Raise: presales in USDC at $0.001 a token, with a pool and a floor that holders can redeem against at any time.">
+<meta property="og:title" content="Latch Raise">
+<meta property="og:description" content="Presales in USDC at $0.001 a token, with a pool and a floor that holders can redeem against at any time.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<script type="module" src="dist/raise.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k" id="rs-status">Latch Raise · Elysium</p>
+    <h1 style="margin:0">Latch <em>Raise.</em></h1>
+    <p style="margin-top:12px;max-width:46em">A presale in USDC at a fixed $0.001 a token. Half of what a raise brings in funds a floor that holders can redeem against at any time, a quarter opens the token's pool, and a quarter goes to the project, released over 90 days. Every trade and every redeem adds to the floor.</p>
+    <div class="stats" id="rs-terms">
+      <div><small>Price in the sale</small><b>$0.001</b></div>
+      <div><small>Floor</small><b>50% of the raise</b></div>
+      <div><small>Pool</small><b>25%, at $0.001</b></div>
+      <div><small>Project</small><b>25%, over 90 days</b></div>
+    </div>
+  </div>
+
+  <div class="wrap" id="rs-off" hidden>
+    <p class="notice">Latch Raise isn't live on Elysium yet. This page shows how it works; the raises appear here once the contract is deployed.</p>
+  </div>
+
+  <div class="wrap" id="rs-list-w" hidden>
+    <section class="panel"><h2>Raises</h2><p class="sub">Only raises Latch has approved are listed here. Each one is matched by its number and its project's address on chain, never by its name.</p>
+      <div id="rs-list"></div>
+    </section>
+  </div>
+
+  <div class="wrap grid2">
+    <div>
+      <section class="panel"><h2>How a raise works</h2>
+        <ul class="rulelist hk">
+          <li><span>Sale</span><span>Buyers pay USDC at $0.001 a token while the sale is open, up to 14 days. Nothing is minted yet. A raise can have a per-wallet limit.</span></li>
+          <li><span>Close</span><span>If the raise reaches its minimum, anyone can close it when the sale ends. Closing creates the token (a fixed supply with no owner and no transfer fee), puts 50% into the floor, opens the pool with 25% and tokens at $0.001, and starts the project's 90-day release. Buyers then claim their tokens.</span></li>
+          <li><span>Refund</span><span>If the minimum isn't reached, every buyer can take their USDC back in full. So can they if a raise reached its minimum but nobody closed it within 30 days of its end.</span></li>
+          <li><span>Trade</span><span>LatchRaise runs each token's pool itself. Nobody can add or remove liquidity. Every trade pays 1%, all of it to the floor: a buy's fee is USDC added to the floor, a sell's fee is tokens burned.</span></li>
+          <li><span>Redeem</span><span>Any holder can redeem tokens at any time for their share of the floor, less 3% that stays in the floor. Redeemed tokens are burned.</span></li>
+        </ul>
+      </section>
+      <section class="panel"><h2>At a $100,000 raise</h2>
+        <ul class="rulelist hk">
+          <li><span>Sold</span><span>100M tokens for $100,000.</span></li>
+          <li><span>Floor</span><span>$50,000, so $0.0004 per token at launch: 40% of the sale price.</span></li>
+          <li><span>Pool</span><span>$25,000 and 25M tokens, priced at $0.001.</span></li>
+          <li><span>Project</span><span>$25,000, released evenly over 90 days.</span></li>
+          <li><span>Supply</span><span>125M. It counts every token not burned, including the pool's, so the floor can always pay what it shows.</span></li>
+        </ul>
+        <p class="sub" style="margin-top:14px">Fees add to the floor and a redeem takes out less than its share, so the floor per token can only go up. It is not a guarantee of the sale price, and nothing here promises a return.</p>
+      </section>
+    </div>
+    <div>
+      <section class="panel"><h2>Read before you buy</h2>
+        <ul class="rulelist hk">
+          <li><span>USDC</span><span>Raises use Elysium's USDC, a bridged token that stands for USDC on HyperEVM. Each one is worth a USDC only while the bridge's escrow on HyperEVM can pay it out, and the chain's operator can upgrade its code.</span></li>
+          <li><span>Floor</span><span>The floor per token is a lower bound on what backs a token. The pool's USDC isn't part of the floor: it stays in the pool and leaves only through sells.</span></li>
+          <li><span>Other pools</span><span>Only the pool inside LatchRaise feeds the floor. A token's address can be known before its raise closes, so others can open pools for it elsewhere, at any price. Those pools don't feed the floor.</span></li>
+          <li><span>Pool size</span><span>The pool is a quarter of the raise, so a small raise has a thin pool, and one trade can move its price a lot. The pool price is a spot price: don't use it as a price feed.</span></li>
+          <li><span>Closing</span><span>Whoever closes a raise can trade its new pool first, in the same transaction. Claim your tokens as soon as a raise closes.</span></li>
+          <li><span>Contracts</span><span>LatchRaise has no owner and no admin, and nothing in it can be changed. Anyone can open a raise; this page lists only approved projects. Internal reviews: <a href="https://github.com/LatchedPad-Dev/LatchedPad/tree/main/audits" target="_blank" rel="noopener">audits 22, 28 and 28b</a>.</span></li>
+        </ul>
+      </section>
+      <section class="panel" id="rs-new-w" hidden><h2>Open a raise</h2><p class="sub">For projects. The contract is open to anyone, but a raise shows on this page only once Latch approves it: after you open it, DM <a href="https://x.com/latchedpad" target="_blank" rel="noopener">@latchedpad</a> with its number and your project address. A presale with redemption may count as a securities offering where you are: check with your own lawyer first.</p>
+        <form id="rs-new" autocomplete="off">
+          <div class="row">
+            <label class="field"><span>Name (up to 32 characters)</span><input type="text" id="n-name" maxlength="32" required></label>
+            <label class="field"><span>Symbol (up to 12)</span><input type="text" id="n-sym" maxlength="12" required></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Minimum raise, USDC</span><input type="text" id="n-min" inputmode="decimal" placeholder="at least 1,000" required></label>
+            <label class="field"><span>Maximum raise, USDC</span><input type="text" id="n-max" inputmode="decimal" required></label>
+            <label class="field"><span>Per-wallet limit, USDC</span><input type="text" id="n-cap" inputmode="decimal" placeholder="none"></label>
+          </div>
+          <div class="row">
+            <label class="field"><span>Sale opens (your local time)</span><input type="datetime-local" id="n-start"><small class="hint">Empty: now. At most 30 days ahead.</small></label>
+            <label class="field"><span>Sale length, hours</span><input type="number" id="n-hours" min="1" max="336" step="1" value="72" required><small class="hint">1 hour to 14 days (336 hours).</small></label>
+          </div>
+          <label class="field" style="margin-bottom:12px"><span>Project address (receives the project's 25%)</span><input type="text" id="n-proj" placeholder="0x…" required></label>
+          <div class="verdict" id="n-v" hidden></div>
+          <button class="btn wide" type="submit" id="n-go">Open the raise</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>

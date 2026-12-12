@@ -6,7 +6,7 @@ import { keccak_256 } from "@noble/hashes/sha3";
 import { encodeFunctionData, parseEther, isAddress, getAddress } from "viem";
 
 const $ = (id) => document.getElementById(id);
-const DEPLOYED = { 99901: null, 99801: null }; // filled from the signed manifest once vault v2 is deployed
+const DEPLOYED = { 99901: { factory: "0x37167ebc315D13e760cc2B51B22dde76a7781ac5", implementation: "0xcdc70BE7961255AD357700547aE3FF854c3De089" }, 99801: null }; // vault v2 on Elysium mainnet, from deployments/99901-v6.json (ops/apply-signer-v2.sh)
 const deployment = (chainId) => DEPLOYED[chainId] || { factory: $("factory").value.trim(), implementation: $("impl").value.trim() };
 let master = null, K = null, KS = null, signIndex = null, Pol = null, vault = null, journal = null, keyChain = null, keyIndex = null, deployed = null, watchers = [], last = null;
 

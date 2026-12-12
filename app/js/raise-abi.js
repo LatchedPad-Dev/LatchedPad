@@ -1,0 +1,66 @@
+// LatchRaise (evm/contracts/LatchRaise.sol) and the ERC-20 calls the Raise page needs.
+import { parseAbi } from "viem";
+
+export const RAISE_ABI = parseAbi([
+  "function usdc() view returns (address)",
+  "function count() view returns (uint256)",
+  "function raises(uint256) view returns (string name, string symbol, address project, address token, uint64 start, uint64 end, uint64 closedAt, uint8 state, uint128 softCap, uint128 hardCap, uint128 walletCap, uint128 raised, uint128 projectTotal, uint128 projectPaid)",
+  "function contributed(uint256, address) view returns (uint256)",
+  "function floorOf(address) view returns (uint256)",
+  "function raiseOf(address) view returns (uint256)",
+  "function poolOf(address) view returns (uint128 usdc, uint128 tokens)",
+  "function pendingProject(uint256) view returns (address)",
+  "function released(uint256) view returns (uint256)",
+  "function buyQuote(address token, uint256 usdcIn) view returns (uint256 tokensOut, uint256 fee)",
+  "function sellQuote(address token, uint256 tokensIn) view returns (uint256 usdcOut, uint256 fee)",
+  "function poolPrice(address token) view returns (uint256)",
+  "function floorPrice(address token) view returns (uint256)",
+  "function redeemQuote(address token, uint256 amount) view returns (uint256)",
+  "function create(string name, string symbol, uint128 softCap, uint128 hardCap, uint128 walletCap, uint64 start, uint64 duration, address project) returns (uint256 id)",
+  "function contribute(uint256 id, uint256 amount) returns (uint256 taken)",
+  "function close(uint256 id) returns (address token)",
+  "function claim(uint256 id) returns (uint256 tokens)",
+  "function refund(uint256 id) returns (uint256 amt)",
+  "function claimProject(uint256 id) returns (uint256 amt)",
+  "function moveProject(uint256 id, address to)",
+  "function acceptProject(uint256 id)",
+  "function buy(address token, uint256 usdcIn, uint256 minOut, address to, uint256 deadline) returns (uint256 out)",
+  "function sell(address token, uint256 tokensIn, uint256 minOut, address to, uint256 deadline) returns (uint256 out)",
+  "function redeem(address token, uint256 amount, uint256 minOut) returns (uint256 out)",
+  "event Created(uint256 indexed id, address indexed project, string name, string symbol, uint256 softCap, uint256 hardCap, uint256 walletCap, uint256 start, uint256 end)",
+  "error BadTerms()",
+  "error NotOpen()",
+  "error NotClosed()",
+  "error TooEarly()",
+  "error TooLate()",
+  "error BelowMinimum()",
+  "error NothingToDo()",
+  "error NotProject()",
+  "error UnknownToken()",
+  "error Slippage()",
+  "error BadTransfer()",
+  "error Expired()",
+]);
+
+export const TOKEN_ABI = parseAbi([
+  "function balanceOf(address) view returns (uint256)",
+  "function allowance(address, address) view returns (uint256)",
+  "function approve(address, uint256) returns (bool)",
+  "function totalSupply() view returns (uint256)",
+]);
+
+// What each LatchRaise refusal means, in words
+export const RAISE_REFUSALS = {
+  BadTerms: "those terms aren't allowed (check the limits under each field)",
+  NotOpen: "the raise isn't open for that",
+  NotClosed: "the raise hasn't closed",
+  TooEarly: "it's too early for that",
+  TooLate: "it's too late for that",
+  BelowMinimum: "the raise didn't reach its minimum",
+  NothingToDo: "there's nothing to do for this wallet",
+  NotProject: "only the project's address can do that",
+  UnknownToken: "that token isn't from Latch Raise",
+  Slippage: "the price moved past your limit; nothing was traded",
+  BadTransfer: "the token transfer didn't arrive in full",
+  Expired: "the trade's deadline passed; nothing was traded",
+};

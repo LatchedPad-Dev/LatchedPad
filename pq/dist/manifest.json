@@ -13,5 +13,23 @@
       "implHash": "0xaf1dfcb03085a040833cbc96580e2e6194cd5e8f7aa0b91e327c5230ce30e8ac",
       "factoryBlock": 17464029
     }
+  },
+  "vaultsV2": {
+    "99901": {
+      "factory": "0x37167ebc315D13e760cc2B51B22dde76a7781ac5",
+      "implementation": "0xcdc70BE7961255AD357700547aE3FF854c3De089",
+      "verifier": "0xAD376e60E4c4C12dCf69C08fe7a42E14dA2dC593",
+      "factoryBlock": 23025714
+    }
+  },
+  "signerV2": {
+    "file": "latch-vault-signer-v2.html",
+    "sha256": "e94694c0801118a3b75684524de450be3f87eab4ffe04209a5e27a170f471118",
+    "bytes": 108772
+  },
+  "hotSigner": {
+    "file": "latch-hot-signer.html",
+    "sha256": "53711484be86caca021d92067aede6e57fce5bc326d74771aad02e6c44641281",
+    "bytes": 70358
   }
 }
