@@ -57,7 +57,7 @@ export const REFUSALS = {
   NothingToDo: "there's nothing to do yet",
   StillLocked: "this lock hasn't ended yet",
   InAuction: "this position is being auctioned",
-  TooMuch: "that's more than this position can borrow right now, or a lender loan is still open",
+  TooMuch: "that's more than this position can borrow from the floor right now",
   NotOwner: "that position isn't yours",
   NotListed: "that position isn't for sale",
   Healthy: "that loan is healthy, so it can't be liquidated",

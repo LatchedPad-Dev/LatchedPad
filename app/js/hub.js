@@ -1,11 +1,11 @@
 // The Latch Hub on Elysium (Connect): importing tokens, vault deposits, the Rising Floor, locks, the lock marketplace,
-// loans, the lender pool and alliances. Reads go through chain.js's Multicall3 client; writes simulate first.
-// Two Hubs: the first (any token, any pool, lender loans; coins of the v4 and v5 launchers) and Hub v2 (with v6: v6 coins
+// floor loans and alliances. Reads go through chain.js's Multicall3 client; writes simulate first.
+// Two Hubs: the first (any token, any pool; coins of the v4 and v5 launchers; its lender pool is phased out and not offered here) and Hub v2 (with v6: v6 coins
 // connect with their own launch pool or curve, hourly prices from the pool's 30-minute average, floor loans only).
 // useHub() picks the one in use.
 import { pub, send, wallet, ERC20_ABI, zeroAddress, getAddress, WHYPE } from "./chain.js";
 import { HUB_ADDR, HUB2_ADDR, MONTRA, UNI_ADDR as UNI } from "./config.js";
-import { HUB_ABI as HUB1_ABI, LOCKS_ABI as LOCKS1_ABI, LEND_ABI, ALLIANCES_ABI as ALLIANCES1_ABI } from "./hub-abi.js";
+import { HUB_ABI as HUB1_ABI, LOCKS_ABI as LOCKS1_ABI, ALLIANCES_ABI as ALLIANCES1_ABI } from "./hub-abi.js";
 import { HUB2_ABI, LOCKS2_ABI, ALLIANCES2_ABI } from "./hub2-abi.js";
 import { keccak256, encodeAbiParameters, parseAbiItem } from "viem";
 
@@ -20,7 +20,6 @@ export function useHub(h) {
 const R = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
 const hub = (fn, args) => R(H.hub, HUB_ABI, fn, args);
 const lk = (fn, args) => R(H.locks, LOCKS_ABI, fn, args);
-const ln = (fn, args) => R(H.lend, LEND_ABI, fn, args);
 const al = (fn, args) => R(H.alliances, ALLIANCES_ABI, fn, args);
 export const DAY = 86400;
 
@@ -205,15 +204,6 @@ export async function market(token) {
   const all = await Promise.all(ids.map((id) => position(id).catch(() => null)));
   return all.filter((p) => p && p.token.toLowerCase() === token.toLowerCase() && (p.listPrice > 0n || p.auction));
 }
-
-// ── lender pools (one per token) ────────────────────────────────────────────
-export async function lendPool(token, who) {
-  if (!H.lend) return null; // Hub v2 lends only from the floor
-  const [assets, market, rate, mine, shares, depth] = await Promise.all([ln("totalAssets", [token]), ln("markets", [token]), ln("rateBps", [token]), who ? ln("balanceOf", [token, who]) : 0n, who ? ln("sharesOf", [token, who]) : 0n, hub("depthHype", [token]).catch(() => 0n)]);
-  return { assets, cash: market[1], rate: Number(rate), mine, shares, depthCap: depth / 10n };
-}
-export const lendDeposit = (token, amount) => send(H.lend, LEND_ABI, "deposit", [token], amount);
-export const lendWithdraw = (token, shares) => send(H.lend, LEND_ABI, "withdraw", [token, shares, 0n, wallet.account]);
 
 // ── alliances ───────────────────────────────────────────────────────────────
 export const allianceOf = (token) => al("activeOf", [token]);

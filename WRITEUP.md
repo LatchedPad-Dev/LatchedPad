@@ -186,7 +186,7 @@ Tested in `hub.test.mjs`.
 - **Marketplace:** `list`, `unlist`, `buy`.
 - **Loans against a lock:** `borrow`, `repay`, and liquidation through `liquidatable`, `liquidate` and `buyAuction`.
 
-`LatchLend.sol` holds the lender pools, one per token.
+`LatchLend.sol` holds the lender pools, one per token. They are phased out: nobody ever lent from them, the site no longer offers them, and Hub v2 (`LatchLocksV2`) has no lender loans. The only borrowing left is the floor loan, from the coin's own Rising Floor; Latch doesn't lend, hold the loans or take a fee from them.
 
 ### 3.4 Mergers, votes, escrow, migration
 

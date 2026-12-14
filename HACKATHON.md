@@ -50,7 +50,7 @@ The launch fee is the same for everyone, entrants and winners included. It is fi
 | Best rule design | Rules that fit the coin and protect its holders, set up so a buyer can follow them. |
 | Best stage plan | Market-cap stages that start tight and open up at sensible marks. |
 | Best fee split for a community | Payees, holder rewards, burns, referrals and loyalty fees that build a community. |
-| Best use of the Hub | Locks, the lock marketplace, the rising floor, loans or alliances, put to good use. |
+| Best use of the Hub | Locks, the lock marketplace, the rising floor or alliances, put to good use. |
 | Best holder drop | A drop to LATCH holders that brings the coin a real audience on day one. |
 | Builder track | A tool built on the repo: a bot that respects the rules, a dashboard, an integration or a new rule. |
 

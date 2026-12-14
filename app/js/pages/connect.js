@@ -136,14 +136,13 @@ async function refresh() {
   if (vo) $("vo-note").textContent = `Only vaults can hold $${M.symbol} and its locks. Lock it, borrow from the floor, redeem at the floor and end a lock from your vault, with the vault signer page. Anyone can fund it and run its buybacks from here.`;
   $("lk-go").disabled = vo; $("rd-go").disabled = vo || closed;
   $("mk").hidden = vo;
-  $("lp").hidden = !hub.H.lend;
   if (!hub.H.v2) poolNote(c).catch(() => {});
   else if (c.kind !== 3) hub.latchCoin(T).then((l) => { // Hub v2: say when the token's creator picked its pool
     $("ab-pool-note").textContent = l.latch && l.hypePaired ? "" : `Its creator connected it with this pool. Hub v2's prices, buybacks and alliance buys for it come from this pool, so they're only as good as its trading.`;
   }).catch(() => {});
   $("ab-when").textContent = ago(Number(c.imported));
   lockQuote(); redeemQuote();
-  await Promise.all([paintMine(), paintMarket(), paintAlliance(), paintLend(), paintSteward()]).catch((e) => console.warn(e));
+  await Promise.all([paintMine(), paintMarket(), paintAlliance(), paintSteward()]).catch((e) => console.warn(e));
 }
 
 function lockQuote() {
@@ -174,10 +173,9 @@ async function paintMine() {
       <p class="flex items-baseline justify-between"><b class="font-serif text-2xl">#${p.id}</b><span class="font-mono text-xs text-fg-2">${fmtNum(scaled(p.amount, M.decimals))} $${esc(M.symbol)} · ${ended ? "ended" : `unlocks ${new Date(Number(p.end) * 1000).toLocaleDateString()}`}</span></p>
       <div class="quote" style="margin:8px 0">
         <div><span>Rewards waiting</span><b>${hype(p.earned, 6)}</b></div>
-        <div><span>Owed to lenders · to the floor</span><b>${hype(p.owesLenders, 6)} · ${hype(p.owesFloor, 6)}</b></div>
+        <div><span>Owed to the floor</span><b>${hype(p.owesLenders + p.owesFloor, 6)}</b></div>
         <div><span>Can borrow from the floor</span><b>${hype(p.canFloor, 6)}</b></div>
         ${p.listPrice ? `<div><span>Listed at</span><b>${hype(p.listPrice)}</b></div>` : ""}
-        ${p.auction ? `<div><span>In liquidation auction</span><b>${hype(p.auction.price)} now</b></div>` : ""}
       </div>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <button class="btn ghost" data-a="claim">Claim</button>
@@ -252,18 +250,6 @@ async function paintAlliance() {
   });
 }
 
-async function paintLend() {
-  const l = await hub.lendPool(T, wallet.account);
-  if (!l) return;
-  $("lp-assets").textContent = hype(l.assets);
-  $("lp-cash").textContent = hype(l.cash);
-  $("lp-rate").textContent = `${(l.rate / 100).toFixed(1)}% a year`;
-  $("lp-cap").textContent = hype(l.depthCap);
-  $("lp-mine").textContent = wallet.account ? hype(l.mine, 6) : "—";
-  $("lp-wd").disabled = !l.shares;
-  $("lp-wd").onclick = (ev) => act(ev.target, () => hub.lendWithdraw(T, l.shares), "Withdrawn");
-}
-
 // Anyone can connect a token first and choose its pool (the Hub can't change that), so say when a deeper HYPE pool
 // exists than the one the token was connected with: its prices, buybacks and depth come from that pool.
 let _pools;
@@ -327,11 +313,8 @@ async function token() {
     act(ev.target, () => hub.deposit(T, SPLIT.map((_, i) => Number($(`dp-s${i}`).value) * 100), v), "Sent to the vault");
   });
   $("bb-go").addEventListener("click", (ev) => act(ev.target, () => hub.runBuyback(T), "Buyback ran"));
-  // Lending is closed on this site: the Hub judges lender loans with hourly snapshots of the pool's price, and a
-  // snapshot can be pushed 10% an hour by a swap in the same transaction, so a few hours of that can liquidate a
-  // healthy loan. Floor loans can't be liquidated and stay open. Withdrawing stays open. (Red-flag review, 2026-12-08.)
-  $("lp-dep").disabled = true;
-  $("lp-amt").disabled = true;
+  // The first Hub's lender pool is phased out (never used; Hub v2 has none): the only borrowing on this site is a
+  // floor loan, from the coin's own Rising Floor.
   wallet.on(() => refresh().catch(() => {}));
   await refresh();
   setInterval(() => refresh().catch(() => {}), 30_000);

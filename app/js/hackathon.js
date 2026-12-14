@@ -31,7 +31,7 @@ export const CATEGORIES = [
   ["rules", "Best rule design", "Rules that fit the coin and protect its holders, set up so a buyer can follow them."],
   ["stages", "Best stage plan", "Market-cap stages that start tight and open up at sensible marks."],
   ["fees", "Best fee split for a community", "Payees, holder rewards, burns, referrals and loyalty fees that build a community."],
-  ["hub", "Best use of the Hub", "Locks, the lock marketplace, the rising floor, loans or alliances, put to good use."],
+  ["hub", "Best use of the Hub", "Locks, the lock marketplace, the rising floor or alliances, put to good use."],
   ["drop", "Best holder drop", "A drop to LATCH holders that brings the coin a real audience on day one."],
   ["build", "Builder track", "A tool built on the open-source repo: a bot that respects the rules, a dashboard, an integration or a new rule."],
 ];

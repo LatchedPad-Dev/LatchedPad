@@ -13,7 +13,7 @@ Updated 2026-12-05. This section changes as each step lands.
 
 **Live on Elysium mainnet**
 - Launchers v1 to v4. New coins launch on LatchPadV4: rules by stage, up to five payees, holder drops.
-- The Latch Hub: locks, a lock marketplace, a rising floor, loans against locked coins, alliances.
+- The Latch Hub: locks, a lock marketplace, a rising floor with floor loans, alliances.
 - LatchBuyback, LatchDrop, LatchZap and LatchScan.
 - The post-quantum vault factory, the vault implementation and the canary (deployed 2026-12-05). The offline signer in `pq/dist/` points at them, and building it from this repository gives the same file (SHA-256 `eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b`). The launch page offers it, so a creator can have their fee share paid to a vault.
 - Signed site releases: each release of latchedpad.com is signed with Ed25519 and ML-DSA-65 (`release/README.md` shows how to check the live site).
@@ -36,7 +36,8 @@ The deploy commands are in `ops/DEPLOY-PQ.md`.
 - **Rules by stage.** Up to four market-cap stages, each with its own rules: max per transfer, wallet cap (fixed or ramping), opening time, trading hours, trading days, holder lock-up, whole lots, wallets only, allowlist, and venue lock.
 - **Payees.** Up to five wallets share the creator fee, plus referrals and a loyalty fee.
 - **Holder drops.** Part of the supply can go to LATCH holders, fixed by a snapshot at launch and claimed against a Merkle root (LatchDrop). The launch page rebuilds the list from the chain before the creator signs.
-- **The Latch Hub.** Locks, a marketplace for locks, a rising floor, loans against locked coins, buybacks and alliances, for any token.
+- **The Latch Hub.** Locks, a marketplace for locks, a rising floor with floor loans, buybacks and alliances, for any token.
+- **Borrowing.** The only borrowing is a floor loan, and it stays inside each coin. A holder who has locked a coin can borrow HYPE from that coin's own Rising Floor, up to half the floor value of the lock. Rewards repay it, it's never liquidated, and if some is still owed when the lock ends, just enough of the locked coins are redeemed into the floor. Latch doesn't lend its own money, hold the loans or take a fee from them: the 0.5% fee goes back into the coin's floor, and the terms are fixed in contracts with no owner. The first Hub's lender pool (LatchLend), where people could lend HYPE to other holders for interest, is phased out: it was never used, the site no longer offers it, and Hub v2 has none.
 - **LatchBuyback.** Latch's public buyback wallet: buys LATCH every 15 minutes, burns 25% hourly and shares 25% with holders of 100k+ LATCH.
 
 <p align="center"><img src="media/latch-collage.jpg" alt="Stills from the Latch films: stages, the fee split, holder drops, Snowball, the Hub, the vault, pairing, a stage unlocking, the tests" width="100%"></p>
@@ -57,7 +58,7 @@ The deploy commands are in `ops/DEPLOY-PQ.md`.
 | LatchPad (v1) | `0x587Fdf18E66eC6249270217a8d887bd4c83D38F9` |
 | LatchHub | `0x96ae84bF9f559260C11B6d00Fd1B85DC1c63C76b` |
 | LatchLocks | `0x55322952f89652732DcE7E11cb6146e36Fcb376c` |
-| LatchLend | `0x41bf3438D408398bcAE9789F87fCC9df6e21B086` |
+| LatchLend (lender pool, phased out: never used, not offered on the site) | `0x41bf3438D408398bcAE9789F87fCC9df6e21B086` |
 | LatchAlliances | `0x22C40949c24175D955f2c3d99f5dd164BC144464` |
 | LatchBuyback | `0x7DB4dd799Ee75764Ab19Cf6f7F3b360ad39740A0` |
 | LATCH token | `0x6940e31950470d61731a79bd0C9aA556b4Aa8EF4` |
@@ -68,7 +69,7 @@ The deploy commands are in `ops/DEPLOY-PQ.md`.
 ## Layout
 
 ```
-evm/contracts/   Solidity: pads, tokens, rule modules, Hub, locks, loans, alliances, buyback, drops, zap
+evm/contracts/   Solidity: pads, tokens, rule modules, Hub, locks, floor loans, alliances, buyback, drops, zap
 evm/test/        unit tests and mainnet-fork tests
 evm/scripts/     deploy, runner (keeps coins on schedule), keeper, shared safety checks (guard.mjs)
 app/             the site (ES modules, bundled with esbuild; no runtime CDN scripts)

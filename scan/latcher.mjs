@@ -298,7 +298,7 @@ async function watch(c, pd, st, from, to) {
       const coinIs0 = lc(await R(hc.pool, POOL, "token0")) === lc(c.address);
       const twap = tickPrice(avgTick, coinIs0), snap = Number(l.args.priceE18) / 1e18;
       if (twap > 0 && Math.abs(snap - twap) / twap * 10_000 > Number(PUSH_BPS))
-        report(c, l.blockNumber, "price", "A first-Hub price snapshot is far from the 30-minute average", `The snapshot recorded ${snap.toPrecision(4)} HYPE per coin; the pool's 30-minute average was ${twap.toPrecision(4)}. The first Hub's lender loans stay closed on latchedpad.com; Hub v2 records the average itself and lends only from the floor.`, l.transactionHash);
+        report(c, l.blockNumber, "price", "A first-Hub price snapshot is far from the 30-minute average", `The snapshot recorded ${snap.toPrecision(4)} HYPE per coin; the pool's 30-minute average was ${twap.toPrecision(4)}. The first Hub's lender pool is phased out and not offered on latchedpad.com; Hub v2 records the average itself and has no lender pool.`, l.transactionHash);
     } catch { /* the pool keeps too little history for a 30-minute average: nothing to compare */ }
   }
 }
