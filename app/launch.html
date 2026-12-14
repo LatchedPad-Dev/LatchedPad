@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Launch a coin · Latch</title>
-<meta name="description" content="Name the coin, cut its rules, choose your share of the fee, and sign once. Everything is written into the coin's contract.">
+<meta name="description" content="Name the coin, pick a style, and sign once. Everything is written into the coin's contract.">
 <meta property="og:title" content="Launch a coin · Latch">
-<meta property="og:description" content="Name the coin, cut its rules, choose your share of the fee, and sign once. Everything is written into the coin's contract.">
+<meta property="og:description" content="Name the coin, pick a style, and sign once. Everything is written into the coin's contract.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@latchedpad">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,7 +22,7 @@
     </nav>
   <p class="eyebrow text-ink">Launcher · Elysium</p>
   <h1 class="mt-4 font-serif text-[3.2rem] leading-[0.95] tracking-normal md:text-7xl">Launch a <em class="text-ink">coin.</em></h1>
-  <p class="mt-5 text-lg text-fg-2">Three steps, one signature. What you set here is written into the coin's contract and can't be changed.</p>
+  <p class="mt-5 text-lg text-fg-2">Name it, pick a style, sign. What you sign is written into the coin's contract and can't be changed.</p>
   <div id="notice" hidden class="mt-6 border-l-2 border-ink bg-paper-2/70 px-4 py-3 text-sm"></div>
 
   <form id="form" class="mt-12 space-y-12" novalidate>
@@ -42,13 +42,23 @@
       </details>
     </section>
 
+    <section id="style-sec">
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>2</span> Pick a style</h2>
+      <p class="mb-4 text-sm text-fg-2">Each style switches on a set of rules. You see every one of them before you sign, and you can change any of them under Advanced.</p>
+      <div id="styles" class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Style"></div>
+      <p id="style-edited" class="mt-3 font-mono text-xs text-ink" hidden>Changed under Advanced: you're signing your own settings, listed in step 3.</p>
+    </section>
+
+    <details id="adv" class="border-t border-foreground pt-3">
+      <summary class="list-none cursor-pointer select-none [&::-webkit-details-marker]:hidden"><span class="eyebrow text-ink">Advanced</span> <span class="font-mono text-xs text-fg-2">· every rule one by one, pair, fee split, stages, payees, vaults, drops, migration</span> <span class="font-mono text-xs text-ink" id="adv-t">open</span></summary>
+      <div class="mt-8 space-y-12">
     <section>
-      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>2</span> Pick its rules <span class="text-fg-3">· optional</span></h2>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-hairline pt-3 text-ink">Rules one by one</h2>
       <ul id="rules"></ul>
     </section>
 
     <section id="v3-sec" hidden>
-      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>2b</span> More rules <span class="text-fg-3">· up to six, from the library</span></h2>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-hairline pt-3 text-ink">More rules <span class="text-fg-3">· up to six, from the library</span></h2>
       <p class="mb-3 text-sm text-fg-2">Each rule is its own small contract, checked inside every buy, sell and transfer. Selling is never blocked for more than a short, fixed time.</p>
       <ul id="mods"></ul>
       <label class="mt-5 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Sniper fee at launch, falling to your fee</span><output id="sn-o" class="text-sm">off</output></span><input type="range" name="snBps" class="mt-1 text-foreground" min="0" max="25" step="1" value="0" aria-label="Sniper fee at launch, percent"></label>
@@ -56,7 +66,7 @@
     </section>
 
     <section id="pair-sec" hidden>
-      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>3</span> Pair, fee and rewards</h2>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-hairline pt-3 text-ink">Pair, fee and rewards</h2>
       <div class="grid gap-4 sm:grid-cols-2">
         <label class="field"><span>Paired with</span><select name="pair"><option value="hype" selected>HYPE</option><option value="latch">LATCH</option><option value="latch6" hidden>New LATCH (vaults only)</option><option value="coin">Another Latch coin</option></select></label>
         <label class="field" id="pair-depth-f"><span>Curve depth</span><select name="pdepth"><option value="10">0.1% of the pair's supply · moves fast</option><option value="30" selected>0.3% · balanced</option><option value="100">1% · moves slowly</option></select></label>
@@ -78,7 +88,7 @@
     </section>
 
     <section id="v4-sec" hidden>
-      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>4</span> Stages, payees and extras <span class="text-fg-3">· optional</span></h2>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-hairline pt-3 text-ink">Stages, payees and extras</h2>
       <p class="mb-4 text-sm text-fg-2">The fee and split above are stage 1, from launch. Add up to four more stages: when the coin's market cap holds a stage's mark for 10 minutes, the coin moves up to it for good, with that stage's fee and split, and any rule you set to switch on or off there does.</p>
       <ol id="stages" class="space-y-4"></ol>
       <button type="button" id="add-stage" class="mt-3 border border-foreground px-3 py-1.5 font-mono text-xs hover:bg-paper-2">+ Add a stage</button>
@@ -90,7 +100,10 @@
 
       <div id="pq-box" class="mt-6 border border-foreground p-4" hidden>
         <h3 class="font-serif text-xl">Fee seat protection <span class="font-mono text-xs text-fg-3">· optional</span></h3>
-        <p class="mt-2 text-sm text-fg-2">Your part can be paid to a Latch vault whose withdrawals need a hash-based signature: LMS (RFC 8554), using a parameter set listed in NIST SP 800-208. The signing key comes from 24 words you keep offline. Our signer is software and does not meet SP 800-208's hardware-module requirement. Your normal wallet still uses ECDSA; a large enough quantum computer could forge it.</p>
+        <p class="mt-2 text-sm text-fg-2">Your part can be paid to a Latch vault that only opens with 24 words you keep offline.</p>
+        <details class="more mt-2"><summary class="cursor-pointer font-mono text-xs text-fg-2 underline decoration-dotted underline-offset-4">How it works</summary>
+        <p class="mt-2 text-sm text-fg-2">Withdrawals need a hash-based signature: LMS (RFC 8554), using a parameter set listed in NIST SP 800-208. The signing key comes from 24 words you keep offline. Our signer is software and does not meet SP 800-208's hardware-module requirement. Your normal wallet still uses ECDSA; a large enough quantum computer could forge it.</p>
+        </details>
         <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-fg-2">
           <li>Download the signer (<span id="pq-sig" class="font-mono text-xs"></span>), check its SHA-256, and open it on a computer that is offline.</li>
           <li>Make your 24 words and your vault there. LOCKED: nothing leaves without the words. GUARDED: your normal wallet can ask to move funds, the request waits at least 48 hours, LatchScan's feed shows it, and the words can cancel it and lock the vault. If nobody acts in time, it goes through.</li>
@@ -116,7 +129,10 @@
         <label class="field"><span>Migrate a live coin · optional</span><input type="text" name="migFrom" spellcheck="false" autocomplete="off" class="font-mono text-xs" placeholder="0x… the old coin's address"></label>
         <label class="mt-3 block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">Share of the supply set aside for its holders</span><output id="mig-o" class="text-sm">off</output></span><input type="range" name="migPct" class="mt-1 text-foreground" min="0" max="90" step="5" value="0" aria-label="Migration, percent of supply"></label>
         <label class="field mt-3" id="mig-days-f" hidden><span>Swap window (v6)</span><select name="migDays"><option value="90" selected>90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></label>
+        <p class="mt-1 font-mono text-[0.7rem] text-fg-2">Holders of an old coin swap it for this one, at a rate fixed at launch.</p>
+        <details class="more mt-1"><summary class="cursor-pointer font-mono text-[0.7rem] text-fg-2 underline decoration-dotted underline-offset-4">How it works</summary>
         <p class="mt-1 font-mono text-[0.7rem] text-fg-2">For <span id="mig-days-t">90</span> days, holders of the old coin swap it for this one on the coin page, at a rate fixed at launch: the share set aside ÷ the old coin's circulating supply. Swapped coins go to the burn address, the new coins are released to each swapper over 30 days, and what's left of the share after <span id="mig-days-t2">90</span> days is burned. The releases pass this coin's rules; what holders do with the coins after follows them. The old coin must have been connected to the Latch Hub for 7 days, with six hourly price snapshots and at least 5 HYPE in its pool, and only its Hub steward can launch this. The coin page shows buyers how much of the old coin your wallet held.</p>
+        </details>
         <p id="mig-out" class="mt-1 whitespace-pre-line font-mono text-[0.7rem]" role="status"></p>
       </div>
 
@@ -128,11 +144,14 @@
     </section>
 
     <section id="share-sec">
-      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>3</span> Your share of the fee</h2>
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink">Your share of the fee</h2>
       <label class="block"><span class="flex items-baseline justify-between font-mono text-xs"><span class="text-fg-2">You keep <span id="split-me-l">15%</span> · the other <span id="split-bb-l">85%</span> <span id="split-bb-w">buys back and burns</span></span><output id="share-o" class="text-sm">15%</output></span><input type="range" name="share" class="mt-1 text-foreground" min="0" max="50" step="1" value="15" aria-label="Your share of the trading fee, percent"></label>
     </section>
+      </div>
+    </details>
 
-    <section aria-live="polite">
+    <section id="sign-sec" aria-live="polite">
+      <h2 class="eyebrow mb-5 flex items-baseline gap-3 border-t border-foreground pt-3 text-ink"><span>3</span> Check and sign</h2>
       <div class="border border-foreground bg-field p-5 font-mono text-xs">
         <p class="eyebrow text-ink">What you're signing</p>
         <p class="mt-3 truncate font-serif text-3xl leading-tight"><span id="sh-name">Unnamed coin</span> <span id="sh-sym" class="font-mono text-sm text-fg-2">$—</span></p>
@@ -153,6 +172,7 @@
       </div>
       <div id="pf" class="mt-6 border border-foreground p-5 font-mono text-xs" hidden>
         <p class="flex items-baseline justify-between gap-3"><span class="eyebrow text-ink">Preflight</span><span id="pf-sum" class="text-fg-2"></span></p>
+        <details id="pf-more" class="mt-2"><summary class="cursor-pointer text-fg-2 underline decoration-dotted underline-offset-4">See the checks</summary>
         <ul id="pf-list" class="mt-3"></ul>
         <div class="mt-3 border-t border-hairline pt-3">
           <button type="button" id="pf-run" class="underline decoration-dotted underline-offset-4 hover:text-ink">Run the crowd model on this setup</button>
@@ -160,13 +180,22 @@
         </div>
         <p class="mt-3 border-t border-hairline pt-3"><button type="button" id="pf-dl" class="underline decoration-dotted underline-offset-4 hover:text-ink">Download the preflight report</button> <span class="text-fg-2">· send it to <a href="https://x.com/latchedpad" target="_blank" rel="noopener" class="underline">@latchedpad</a> for a signed review, or add it to your hackathon pull request</span></p>
         <p class="mt-2 text-[0.7rem] text-fg-2">Preflight checks your setup for the conflicts it lists, and runs the simulation's crowd model on it. It is not an audit. <a href="preflight.html" class="underline">What it checks</a></p>
+        </details>
       </div>
       <button type="submit" id="go" data-slot="launch-sign" class="btn mt-6 w-full py-4">Sign and launch</button>
-      <p class="mt-3 font-mono text-[0.7rem] text-fg-2" id="lf-note">The launch fee goes into the coin's own buyback pool. Gas is paid in HYPE and shown by your wallet.</p>
-      <p class="mt-2 font-mono text-[0.7rem] text-fg-2" id="lt-note">Your coin gets a Latcher, its AI agent: it answers holders' questions from the chain, posts signed reports on the coin page and LatchScan, and runs its rolls, payouts and stage moves from its own gas wallet (about 0.01 HYPE a day for a busy coin). Top that wallet up from the coin page after launch; anyone can.</p>
+      <details class="more mt-3 font-mono text-[0.7rem] text-fg-2"><summary class="cursor-pointer">You pay the launch fee above plus gas, and your coin gets a Latcher, its AI agent. <span class="underline decoration-dotted underline-offset-4">More</span></summary>
+      <p class="mt-2" id="lf-note">The launch fee goes into the coin's own buyback pool. Gas is paid in HYPE and shown by your wallet.</p>
+      <p class="mt-2" id="lt-note">Your coin gets a Latcher, its AI agent: it answers holders' questions from the chain, posts signed reports on the coin page and LatchScan, and runs its rolls, payouts and stage moves from its own gas wallet (about 0.01 HYPE a day for a busy coin). Top that wallet up from the coin page after launch; anyone can.</p>
+      </details>
       <ul class="steps" id="steps"></ul>
     </section>
   </form>
+  <div id="bar" class="launch-bar" hidden>
+    <div class="mx-auto flex w-full max-w-[44rem] items-center gap-3 px-5 py-3">
+      <p class="min-w-0 flex-1 truncate font-mono text-xs"><b id="bar-name" class="font-serif text-lg font-normal">Unnamed coin</b> <span id="bar-sub" class="text-fg-2"></span></p>
+      <button type="button" id="bar-go" class="btn shrink-0 px-4 py-2">Check and sign</button>
+    </div>
+  </div>
 </main>
 </body>
 </html>

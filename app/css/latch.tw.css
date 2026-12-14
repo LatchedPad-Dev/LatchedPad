@@ -400,3 +400,17 @@
 .rule-opt.on h3{color:var(--ink)}
 .steps{list-style:none;padding:0;margin:1rem 0 0;font-family:var(--font-mono);font-size:.8rem;line-height:1.7}
 .steps li{color:var(--fg-3)} .steps li.now{color:var(--foreground)} .steps li.done::before{content:"✓ ";color:var(--ink)} .steps li.err{color:var(--refuse)} .steps a{text-decoration:underline}
+/* the launcher's styles: one pick sets a coin's rules (launch.js STYLES) */
+.style-card{position:relative;display:block;border:1px solid var(--foreground);padding:1rem 1rem 1.1rem;cursor:pointer;background:var(--background);transition:box-shadow .15s,border-color .15s}
+.style-card:hover{box-shadow:3px 3px 0 var(--foreground)}
+.style-card input{position:absolute;opacity:0;width:1px;height:1px}
+.style-card.on,.style-card:has(input:checked){border-color:var(--ink);box-shadow:3px 3px 0 var(--ink)}
+.style-card:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:3px}
+.style-card b{display:block;font:400 1.65rem/1.05 var(--font-serif)}
+.style-card.on b{color:var(--ink)}
+.style-card small{display:block;margin-top:.35rem;font-size:.875rem;line-height:1.4;color:var(--fg-2)}
+.style-card ul{list-style:none;margin:.7rem 0 0;padding:.6rem 0 0;border-top:1px solid var(--hairline);font:.7rem/1.55 var(--font-mono);color:var(--fg-2)}
+.style-card li::before{content:"· ";color:var(--ink)}
+details.more>summary{list-style:none} details.more>summary::-webkit-details-marker{display:none}
+.launch-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--background);border-top:1px solid var(--foreground)}
+body.launch{padding-bottom:4.5rem}

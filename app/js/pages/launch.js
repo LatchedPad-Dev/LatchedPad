@@ -78,6 +78,68 @@ document.getElementById("mods").innerHTML = MODS.map((r) => `<li class="rule-opt
 const pre = new Set(new URLSearchParams(location.search).get("rules")?.split(",") || []);
 document.getElementById("rules").innerHTML = RULES.map((r) => `<li class="rule-opt border-b border-hairline" data-k="${r.key}"><label class="grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3.5"><span class="min-w-0"><h3 class="font-serif text-2xl leading-tight">${r.name}</h3><p class="text-sm text-fg-2">${BLURB[r.key]}</p></span><input class="tg" type="checkbox" role="switch" name="rule" value="${r.flag}" aria-label="${r.name}" ${pre.has(r.key) ? "checked" : ""}></label><div class="params">${PARAMS[r.key]}</div></li>`).join("");
 
+// ── styles: one pick sets the rules, the sniper fee, the fee split and the loyalty fee. Every field stays editable
+//    under Advanced, and the summary in step 3 lists exactly what will be signed. Stages, payees, drops and migration
+//    are left as they are.
+const STYLES = [
+  { key: "fair", name: "Fair launch", line: "Bots pay more at the start, and no wallet can grab too much early.",
+    says: ["Sniper fee 15%, falling to the 1% fee over 10 min", "Wallet cap 1% of supply, rising to 3% over 24 hours", "One buy per wallet every 30 seconds", "Half of the fee to holders"],
+    set: { rules: { cap: { capStart: 1, capEnd: 3, ramp: 86400 } }, mods: { bundle: { bundleSecs: 30 } }, sniper: [15, 10], fee: 1, split: [30, 50, 0], loy: null } },
+  { key: "holders", name: "Holder rewards", line: "More of every trade goes to the people who hold.",
+    says: ["2% fee, 60% of it to holders", "+2% on a sell within an hour of a buy, to holders", "Sniper fee 10%, falling to the fee over 10 min"],
+    set: { sniper: [10, 10], fee: 2, split: [20, 60, 0], loy: [2, 3600] } },
+  { key: "diamond", name: "Diamond hands", line: "Selling is slower, so a quick dump costs more.",
+    says: ["A wallet sells at most 25% of its coins a day", "A 30 min wait after a buy before selling", "+3% on a sell within a day of a buy, to holders", "Sniper fee 15%; 10% of the fee buys back and burns"],
+    set: { mods: { cool: { coolMins: 30 }, daily: { dailyPct: 25 } }, sniper: [15, 10], fee: 1, split: [30, 40, 10], loy: [3, 86400] } },
+  { key: "none", name: "No rules", line: "Trades freely. The fee split still applies.",
+    says: ["No rules on transfers", "1% fee, half of it to holders", "No sniper fee"],
+    set: { sniper: [0, 10], fee: 1, split: [30, 50, 0], loy: null } },
+];
+let style = null, styleEdited = false, applying = false;
+document.getElementById("styles").innerHTML = STYLES.map((t) => `<label class="style-card"><input type="radio" name="style" value="${t.key}"><b>${t.name}</b><small>${t.line}</small><ul>${t.says.map((x) => `<li>${x}</li>`).join("")}</ul></label>`).join("");
+function applyStyle(key) {
+  const t = STYLES.find((x) => x.key === key);
+  if (!t) return;
+  const S = t.set;
+  applying = true;
+  for (const b of form.querySelectorAll('input[name="rule"]')) {
+    const k = RULES.find((r) => String(r.flag) === b.value)?.key, v = S.rules?.[k];
+    b.checked = !!v;
+    for (const [n, x] of Object.entries(v || {})) $(n).value = x;
+  }
+  for (const b of form.querySelectorAll('input[name="mod"]')) {
+    const k = MODS[Number(b.value)].key, v = S.mods?.[k];
+    b.checked = !!v;
+    for (const [n, x] of Object.entries(v || {})) $(n).value = x;
+  }
+  $("snBps").value = S.sniper[0]; $("snMins").value = S.sniper[1];
+  $("fee").value = S.fee;
+  [$("crShare").value, $("rwShare").value, $("bnShare").value] = S.split;
+  $("loyPct").value = S.loy ? S.loy[0] : 0;
+  if (S.loy) $("loySecs").value = S.loy[1];
+  style = key; styleEdited = false;
+  form.querySelector(`input[name="style"][value="${key}"]`).checked = true;
+  applying = false;
+  paint();
+}
+// a change to anything a style sets means the creator is now signing their own settings
+const STYLE_FIELDS = new Set(["rule", "mod", "snBps", "snMins", "fee", "crShare", "rwShare", "bnShare", "loyPct", "loySecs"]);
+const styleTouched = (e) => { if (!applying && style && (STYLE_FIELDS.has(e.target.name) || e.target.closest?.(".rule-opt"))) styleEdited = true; };
+form.addEventListener("input", styleTouched); form.addEventListener("change", styleTouched);
+document.getElementById("styles").addEventListener("click", (e) => { const i = e.target.closest('input[name="style"]'); if (i) applyStyle(i.value); });
+document.getElementById("styles").addEventListener("change", (e) => { if (e.target.name === "style" && e.target.value !== style) applyStyle(e.target.value); });
+const adv = document.getElementById("adv");
+adv.addEventListener("toggle", () => (document.getElementById("adv-t").textContent = adv.open ? "close" : "open"));
+function styleUi(d) {
+  document.getElementById("style-edited").hidden = !styleEdited;
+  for (const c of document.querySelectorAll(".style-card")) c.classList.toggle("on", c.querySelector("input").checked);
+  const t = STYLES.find((x) => x.key === style);
+  document.getElementById("bar-name").textContent = d.name || "Unnamed coin";
+  const bits = [d.symbol ? `$${d.symbol}` : null, t ? `${t.name}${styleEdited ? ", edited" : ""}` : "your own rules", info?.pair ? `${Number($("fee").value).toFixed(1)}% fee` : null];
+  document.getElementById("bar-sub").textContent = bits.filter(Boolean).join(" · ");
+}
+
+
 // ── v4: stages, payees, referrals, loyalty fee, holder drop, rule windows ──
 const stagesEl = document.getElementById("stages"), payeesEl = document.getElementById("payees");
 const stageRow = (i) => `<li class="border border-hairline p-3" data-stage><p class="mb-2 flex items-baseline justify-between font-mono text-xs"><b class="font-normal text-ink">Stage <span data-n>${i + 2}</span></b><button type="button" data-rm class="text-fg-2 hover:text-foreground">remove</button></p>
@@ -414,7 +476,8 @@ function paint() {
   const lines = ruleLines(d.claims);
   const row = (k, v) => `<li class="flex items-baseline gap-2 py-1"><span class="shrink-0">${esc(k)}</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span class="min-w-0 text-right text-ink">${esc(v)}</span></li>`;
   const modLines = info?.v3 ? [...form.querySelectorAll('input[name="mod"]:checked')].map((b) => { const m = MODS[Number(b.value)]; let t = "on"; try { t = m.say(); } catch {} return [m.key, m.name, t]; }) : [];
-  const all = [...lines, ...modLines];
+  const snOn = info?.v3 ? Number($("snBps").value) : 0;
+  const all = [...lines, ...modLines, ...(snOn ? [["sniper", "Sniper fee", `${snOn}%, falling to the fee over ${$("snMins").value} min`]] : [])];
   document.getElementById("sh-rules").innerHTML = all.length ? all.map(([, n, t]) => row(n, t)).join("") : `<li class="py-1 text-fg-2">No rules. This coin moves freely.</li>`;
   if (info?.v3) {
     const sn = Number($("snBps").value);
@@ -445,8 +508,9 @@ function paint() {
   syncUrl(d);
 }
 function syncUrl(d) {
+  styleUi(d);
   const keys = RULES.filter((r) => d.claims.flags & r.flag).map((r) => r.key);
-  { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
+  { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); style && !styleEdited ? q.set("style", style) : q.delete("style"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
 }
 // ── preflight: the setup as plain numbers, checked by js/preflight.js (the same checks the signed reports use) ──
 const coins = (b) => String(Number((BigInt(b || 0n) * 1000000n) / E) / 1e6);
@@ -483,6 +547,7 @@ function paintPreflight(d) {
   const list = pfChecks(pfConfig(d));
   const nf = list.filter((x) => x.status === "fail").length, nw = list.filter((x) => x.status === "warn").length;
   document.getElementById("pf-sum").textContent = nf ? `${nf} would stop the launch` : nw ? `${nw} to look at` : "no conflicts found";
+  if (nf || nw) document.getElementById("pf-more").open = true;
   document.getElementById("pf-list").innerHTML = list.map((x) => `<li class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2 py-1.5"><b class="${PF_MARK[x.status][1]}" aria-label="${x.status}">${PF_MARK[x.status][0]}</b><span><span class="text-foreground">${esc(x.title)}</span><br><span class="text-fg-2">${esc(x.detail)}</span></span></li>`).join("");
   return list;
 }
@@ -508,7 +573,16 @@ document.getElementById("pf-dl").addEventListener("click", async () => {
 
 { const q = new URLSearchParams(location.search); for (const k of ["name", "symbol", "uri"]) if (q.get(k)) $(k).value = q.get(k).slice(0, k === "uri" ? 200 : 32); if (q.get("uri")) form.querySelector("details")?.setAttribute("open", ""); }
 form.addEventListener("input", paint); form.addEventListener("change", paint);
+// the style to start from: one named in the link, else Advanced open on rules named in the link, else Fair launch
+{ const s0 = new URLSearchParams(location.search).get("style");
+  if (STYLES.some((x) => x.key === s0)) applyStyle(s0);
+  else if (pre.size) { adv.open = true; for (const b of form.querySelectorAll('input[name="mod"]')) b.checked = false; }
+  else applyStyle("fair"); }
 paint();
+// the bar keeps the coin and the way to step 3 on screen until step 3 is in view
+{ const bar = document.getElementById("bar"), sign = document.getElementById("sign-sec");
+  document.getElementById("bar-go").addEventListener("click", () => sign.scrollIntoView({ behavior: "smooth", block: "start" }));
+  new IntersectionObserver(([e]) => { bar.hidden = e.isIntersecting || e.boundingClientRect.top < 0; }).observe(sign); }
 
 const go = document.getElementById("go"), notice = document.getElementById("notice"), steps = document.getElementById("steps");
 
