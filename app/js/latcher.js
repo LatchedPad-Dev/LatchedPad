@@ -89,7 +89,7 @@ const A = {
   async fees(coin) {
     const cv = coin.curve, x = coin.v4x;
     const sb = 10000 - cv.creatorBps - cv.rewardsBps - (cv.burnBps || 0);
-    const out = [`Every trade on the curve pays ${pct(cv.feeBps)}. Of that: creator ${pct(cv.creatorBps)}, holder rewards ${pct(cv.rewardsBps)}, buy-and-burn ${pct(cv.burnBps || 0)}, Snowball ${pct(sb)}.`];
+    const out = [`Every trade on the curve pays ${pct(cv.feeBps)}. Of that: creator ${pct(cv.creatorBps)}, holder rewards ${pct(cv.rewardsBps)}, buy-and-burn ${pct(cv.burnBps || 0)}, locked pool ${pct(sb)}.`];
     if (x?.payees?.length) {
       const kinds = await Promise.all(x.payees.map((p) => isVaultV2(p.to).catch(() => false)));
       out.push(`The creator's part goes to ${x.payees.map((p, i) => `${short(p.to)} (${pct(p.bps)}${kinds[i] ? ", a vault v2" : ""})`).join(", ")}.`);
@@ -118,7 +118,7 @@ const A = {
     ]);
     const cv = coin.curve;
     return [
-      roll > 0n ? `Snowball: ${f(roll)} ${U} to roll, ${rollReady ? "ready now" : mins(cv.lastBuybackTime + interval - t)}.` : "Snowball: nothing to roll yet.",
+      roll > 0n ? `Locked pool: ${f(roll)} ${U} to roll, ${rollReady ? "ready now" : mins(cv.lastBuybackTime + interval - t)}.` : "Locked pool: nothing to roll yet.",
       burn > 0n ? `Buy-and-burn: ${f(burn)} ${U}, ${burnReady ? "ready now" : mins(cv.lastBurnTime + interval - t)}.` : "Buy-and-burn: nothing in the pot.",
       pot > 0n ? `Holder rewards: ${f(pot)} ${U} in the pot, ${payReady ? "payable now" : `paid at the end of this half hour`}.` : "Holder rewards: the pot is empty.",
       `Paid out so far: ${f(cv.rewardsPaid || 0n)} ${U}. Burned: ${fmtNum(Number(formatEther(cv.burned || 0n)))} $${coin.symbol}.`,
@@ -151,7 +151,7 @@ const A = {
     if (!f) return ["This coin's Latcher has posted nothing yet. It starts watching once Latchers are switched on for its launcher."];
     const s = f.status, out = [];
     if (s.runsRoutines) {
-      const done = Object.entries(s.routines || {}).filter(([, v]) => v?.ok).map(([k, v]) => `${{ advanceStage: "stage move", payout: "holder payout", roll: "Snowball roll", buyBurn: "buy-and-burn", "hub2.connect": "connected to Hub v2", "hub2.poke": "Hub v2 price snapshot", "hub2.buyback": "Hub v2 buyback", "hub2.expire": "ended a finished lock", "hub2.run": "alliance run" }[k] || k} ${new Date(v.at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`);
+      const done = Object.entries(s.routines || {}).filter(([, v]) => v?.ok).map(([k, v]) => `${{ advanceStage: "stage move", payout: "holder payout", roll: "locked pool roll", buyBurn: "buy-and-burn", "hub2.connect": "connected to Hub v2", "hub2.poke": "Hub v2 price snapshot", "hub2.buyback": "Hub v2 buyback", "hub2.expire": "ended a finished lock", "hub2.run": "alliance run" }[k] || k} ${new Date(v.at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`);
       out.push(done.length ? `Last routines: ${done.join("; ")}.` : "It hasn't needed to run a routine yet.");
       out.push(`Its gas wallet ${short(s.gasWallet)} holds ${fmtNum(+s.gasBalance, 4)} HYPE.`);
     } else out.push("It watches and reports; this launcher's routines are run by Latch's runner.");

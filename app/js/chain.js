@@ -39,7 +39,7 @@ export const REFUSALS = {
   PayFailed: "your wallet can't receive HYPE directly; use a different receiving address",
   TooSoon: "this coin's pot runs at most once an hour, and never in the same second as a trade",
   NothingToBuyBack: "this coin's buyback pool is empty",
-  NothingToRoll: "this coin's Snowball pot is empty",
+  NothingToRoll: "this coin's locked-pool pot is empty",
   NotPool: "that isn't this coin's pool",
   BadPair: "that can't be a pair: pick HYPE, LATCH, or a Latch coin without a wallet cap, lock-up or whole lots",
   BadSplit: "the fee must be 0.1% to 3%, and the shares can't add up to more than 100%",

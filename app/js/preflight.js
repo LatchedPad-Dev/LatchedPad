@@ -81,7 +81,7 @@ export function checks(cfg) {
     if (mark <= startCap) add(`stage-${i + 2}-now`, "warn", `Stage ${i + 2} starts at launch`, `The coin opens at a market cap of about ${+startCap.toFixed(4)} in its pair token, already above stage ${i + 2}'s mark of ${+mark.toFixed(4)}. It moves to stage ${i + 2} after the 10-minute hold.`);
     else if (mark < prev * 1.25) add(`stage-${i + 2}-close`, "warn", `Stage ${i + 2} is close to the stage before`, `Stage ${i + 2} begins at ${+mark.toFixed(4)}, less than 25% above ${+prev.toFixed(4)}. Stages move one per 10-minute hold, so a quick run can skip through them.`);
   });
-  st.forEach((s, i) => { if (n(s.creatorBps) + n(s.rewardsBps) + n(s.burnBps) === 0) add(`stage-${i + 1}-snowball`, "info", `Stage ${i + 1}: all fees to the Snowball`, "You, holders and burns get 0%. Every fee after Latch's 0.1% deepens the coin's locked pool."); });
+  st.forEach((s, i) => { if (n(s.creatorBps) + n(s.rewardsBps) + n(s.burnBps) === 0) add(`stage-${i + 1}-snowball`, "info", `Stage ${i + 1}: all fees to the locked pool`, "You, holders and burns get 0%. Every fee after Latch's 0.1% deepens the coin's locked pool."); });
 
   // ── payees, referrals, loyalty, drop ──
   const tos = (cfg.payees || []).map((p) => String(p.to).toLowerCase());

@@ -28,7 +28,7 @@ const usd = (v) => (!v ? "—" : v >= 1 ? `$${fmtNum(v, 2)}` : `$${fmtNum(v, 8)}
 const usdTotal = (v) => (Number.isFinite(v) && v > 0 ? usd(v) : "$0"); // a stats box: a total, so zero shows as $0
 const px = (v) => (!v ? "—" : fmtNum(v, 8));
 const pct = (v) => `${v > 0 ? "+" : ""}${(v || 0).toFixed(2)}%`;
-const KIND = { v1: "Rules", snowball: "Snowball", pair: "Pairing", v3: "Latch v3", v4: "Latch v4" };
+const KIND = { v1: "Rules", snowball: "Pool pad", pair: "Pairing", v3: "Latch v3", v4: "Latch v4" };
 const WHERE = { curve: "Latch curve", pool: "Uniswap" };
 const coinLink = (a) => `scan?c=${a}`;
 // a hackathon entry or winner, from js/hackathon.js

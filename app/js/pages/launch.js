@@ -148,7 +148,7 @@ const stageRow = (i) => `<li class="border border-hairline p-3" data-stage><p cl
   <label class="field"><span>You %</span><input type="number" data-k="cr" value="0" min="0" max="100" step="5"></label>
   <label class="field"><span>Holders %</span><input type="number" data-k="rw" value="0" min="0" max="100" step="5"></label>
   <label class="field"><span>Burns %</span><input type="number" data-k="bn" value="100" min="0" max="100" step="5"></label>
-  <p class="field self-end pb-2 font-mono text-xs text-fg-2">Snowball <b data-sb class="font-normal">0%</b></p></div></li>`;
+  <p class="field self-end pb-2 font-mono text-xs text-fg-2">Locked pool <b data-sb class="font-normal">0%</b></p></div></li>`;
 const payeeRow = (first) => `<li class="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2" data-payee><label class="field"><span>${first ? "Wallet (blank = yours)" : "Wallet"}</span><input type="text" data-k="to" placeholder="${first ? "your wallet" : "0x…"}" spellcheck="false" autocomplete="off"></label><label class="field"><span>Share %</span><input type="number" data-k="pct" value="${first ? 100 : 0}" min="1" max="100" step="1"></label>${first ? "<span></span>" : `<button type="button" data-rm class="pb-2 font-mono text-xs text-fg-2 hover:text-foreground">remove</button>`}</li>`;
 payeesEl.innerHTML = payeeRow(true);
 const renumber = () => stagesEl.querySelectorAll("[data-n]").forEach((n, i) => (n.textContent = i + 2));
@@ -608,10 +608,10 @@ if (!live()) {
       document.getElementById("pair-sec").hidden = false;
       document.getElementById("share-sec").hidden = true;
       for (const id of ["sh-pair-row", "sh-rw-row", "sh-bn-row"]) document.getElementById(id).hidden = false;
-      document.getElementById("sh-bb-n").textContent = "Fee to Snowball";
+      document.getElementById("sh-bb-n").textContent = "Fee to locked pool";
       document.getElementById("lf-note").textContent = info.v3
-        ? "The launch fee fills the coin's Snowball (for LATCH pairs it's swapped for LATCH on Montra first), and the launch itself opens the coin's Uniswap pool with it, so DEX sites can list the coin from its first block. Every roll after deepens the pool, locked for good. Pairs with another Latch coin: the fee goes to Latch and the pool opens on the first trade. Gas is paid in HYPE."
-        : "HYPE pairs: the launch fee seeds the coin's Snowball. Other pairs: it goes to Latch. Every coin's Snowball opens its Uniswap pool on the first roll and deepens it after, locked for good. Gas is paid in HYPE.";
+        ? "The launch fee fills the coin's locked-pool pot (for LATCH pairs it's swapped for LATCH on Montra first), and the launch itself opens the coin's Uniswap pool with it, so DEX sites can list the coin from its first block. Every roll after deepens the pool, locked for good. Pairs with another Latch coin: the fee goes to Latch and the pool opens on the first trade. Gas is paid in HYPE."
+        : "HYPE pairs: the launch fee seeds the coin's locked-pool pot. Other pairs: it goes to Latch. Every coin's pot opens its Uniswap pool on the first roll and deepens it after, locked for good. Gas is paid in HYPE.";
       form.addEventListener("change", (e) => { if (["pair", "pairAddr"].includes(e.target.name)) checkPair(); });
       form.addEventListener("input", (e) => { if (e.target.name === "pairAddr") checkPair(); });
       if (info.v6) {
@@ -623,9 +623,9 @@ if (!live()) {
       }
       checkPair();
     } else if (info.snowball) {
-      document.getElementById("split-bb-w").textContent = "rolls into the coin's locked Uniswap pool (Snowball)";
-      document.getElementById("sh-bb-n").textContent = "Fee to Snowball";
-      document.getElementById("lf-note").textContent = "The launch fee seeds the coin's Snowball: its first roll opens the coin's Uniswap pool, so DEX sites list it, and every roll after deepens it. That liquidity is locked for good. Gas is paid in HYPE and shown by your wallet.";
+      document.getElementById("split-bb-w").textContent = "rolls into the coin's locked Uniswap pool";
+      document.getElementById("sh-bb-n").textContent = "Fee to locked pool";
+      document.getElementById("lf-note").textContent = "The launch fee seeds the coin's locked-pool pot: its first roll opens the coin's Uniswap pool, so DEX sites list it, and every roll after deepens it. That liquidity is locked for good. Gas is paid in HYPE and shown by your wallet.";
     }
   }
 }

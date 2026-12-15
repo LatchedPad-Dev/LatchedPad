@@ -97,7 +97,7 @@ function fromForm() {
   if (prev && c.stages[0] && c.stages[0].mark <= c.crowd.depth) errs.push(`Stage 2's mark must be above the market cap at launch (${c.crowd.depth} HYPE).`);
   return { c, errs };
 }
-const snowNote = () => { const s = 100 - cfg.fee.creator - cfg.fee.rewards - cfg.fee.burn; $("snow-note").textContent = s > 0 ? `The other ${s}% goes to the Snowball pool. Latch's 0.1% of volume comes out first.` : "Latch's 0.1% of volume comes out first."; };
+const snowNote = () => { const s = 100 - cfg.fee.creator - cfg.fee.rewards - cfg.fee.burn; $("snow-note").textContent = s > 0 ? `The other ${s}% goes to the coin's locked pool. Latch's 0.1% of volume comes out first.` : "Latch's 0.1% of volume comes out first."; };
 
 // ── the address holds the settings ─────────────────────────────────────────────────────────────────────────────
 const enc = (c) => btoa(unescape(encodeURIComponent(JSON.stringify(c)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -156,7 +156,7 @@ function paint() {
   const lim = cfg.rules.daily.on && (!cfg.rules.daily.until || R.end.stage + 1 < cfg.rules.daily.until);
   $("pnl-note").hidden = !lim;
   $("pnl-note").textContent = lim ? `The daily sell cap is still on at the end, so coins left can only be sold ${cfg.rules.daily.pct}% a day. Their worth here assumes the price holds while they are sold.` : "";
-  const F = [["creator", "The creator's wallets"], ["rewards", "Holder rewards"], ["burnHype", "Buy and burn"], ["snowball", "Snowball pool"], ["latch", "Latch"]];
+  const F = [["creator", "The creator's wallets"], ["rewards", "Holder rewards"], ["burnHype", "Buy and burn"], ["snowball", "Locked pool"], ["latch", "Latch"]];
   $("fees").innerHTML = `<thead><tr><th>To</th><th class="r">With your rules</th><th class="r">No rules</th></tr></thead><tbody>${F.map(([k, n]) => `<tr><td>${n}</td><td class="r">${f2(R.fees[k])}</td><td class="r">${f2(N.fees[k])}</td></tr>`).join("")}<tr><td>Coins burned</td><td class="r">${pc(R.fees.burnedCoins / 1e9)}</td><td class="r">${pc(N.fees.burnedCoins / 1e9)}</td></tr></tbody>`;
   // what the rules did
   const did = [];

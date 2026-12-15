@@ -64,7 +64,7 @@ async function refresh() {
     $("fee-sub").textContent = `${f}% of every buy and sell, in ${U}. Latch keeps 0.1% of volume; the rest splits:`;
     $("fee-me").style.width = cr + "%";
     $("fee-me-l").textContent = cr + "%";
-    $("fee-bb-n").innerHTML = `Holders <strong>${rw}%</strong>${bn ? ` · Burns <strong>${bn}%</strong>` : ""} · Snowball <strong>${sb}%</strong>${coin.curve.burned > 0n ? ` · ${fmtNum(coin.curve.burned)} $${coin.symbol} burned` : ""}`;
+    $("fee-bb-n").innerHTML = `Holders <strong>${rw}%</strong>${bn ? ` · Burns <strong>${bn}%</strong>` : ""} · Locked pool <strong>${sb}%</strong>${coin.curve.burned > 0n ? ` · ${fmtNum(coin.curve.burned)} $${coin.symbol} burned` : ""}`;
     paintRewards();
   }
   $("st-sold").textContent = `${coin.sold.toFixed(1)}%`;
@@ -80,9 +80,9 @@ async function refresh() {
   $("rules").innerHTML = rl.length ? rl.map(([k, n, t]) => `<li><span>${k}</span><span><b>${esc(n)}</b> · ${esc(t)}</span></li>`).join("") : `<li><span>—</span><span>No rules. This coin moves freely.</span></li>`;
   $("bb-pool").textContent = `${fmtNum(coin.curve.buybackPool, 6)} ${coin.unit}`;
   if (coin.snowball && !(coin.claims.flags & 64)) {
-    $("bb-h").textContent = "Snowball";
+    $("bb-h").textContent = "Locked pool";
     $("bb-sub").textContent = "This coin's fees roll into its own Uniswap pool as liquidity that's locked for good. Nobody can take it out, and the pool's own fees roll back in, so it only gets deeper. Anyone can roll it and earn 0.5%.";
-    if (!coin.pair) $("fee-bb-n").firstChild.textContent = "Snowball ";
+    if (!coin.pair) $("fee-bb-n").firstChild.textContent = "Locked pool ";
     $("bb-l1").textContent = "In the pot"; $("bb-l2").textContent = "Next roll adds"; $("bb-l3").textContent = "Rolled into the pool";
     $("bb-burned").textContent = `${fmtNum(coin.curve.rolledHype, 6)} ${coin.unit}`;
     $("bb-hint").textContent = "Each roll spends at most 0.06% of the curve's depth: half buys the coin, half pairs it in the pool. Once an hour, never in the same second as a trade. If the pool has drifted from the curve's price, the roll trades it back first.";
@@ -414,7 +414,7 @@ const MOD_WORDS = {
     $("stg-list").innerHTML = st.map((s, i) => {
       const sb = 100 - (s.creatorBps + s.rewardsBps + s.burnBps) / 100;
       const now = i === c.stage ? " <b>· now</b>" : i < c.stage ? " · passed" : "";
-      return `<li><span>${i + 1}</span><span><b>${i ? `From ${fmtNum(s.mcap)} ${esc(U)}` : "From launch"}</b>${now} · fee ${pct(s.feeBps)} · creator ${pct(s.creatorBps)} · holders ${pct(s.rewardsBps)} · burns ${pct(s.burnBps)} · Snowball ${+sb.toFixed(2)}%</span></li>`;
+      return `<li><span>${i + 1}</span><span><b>${i ? `From ${fmtNum(s.mcap)} ${esc(U)}` : "From launch"}</b>${now} · fee ${pct(s.feeBps)} · creator ${pct(s.creatorBps)} · holders ${pct(s.rewardsBps)} · burns ${pct(s.burnBps)} · locked pool ${+sb.toFixed(2)}%</span></li>`;
     }).join("");
     $("stg").hidden = st.length < 2 && !x.payees.length;
     $("stg-go").hidden = true;

@@ -260,7 +260,7 @@ $("fns").innerHTML = fnList("LatchPad · functions", fnItems(PAD_ABI))
   + fnList("LatchToken · functions", [...fnItems(TOKEN_ABI.filter((f) => !["initialize", "padPull", "padBurn"].includes(f.name))), ["pad only", "initialize · padPull · padBurn: callable by LatchPad alone"]])
   + fnList("Events", PAD_ABI.filter((x) => x.type === "event").map((e) => ["event", `${e.name}(${e.inputs.map((i) => i.name).join(", ")})`]));
 async function contracts() {
-  const rows = [["LatchPad", PAD_ADDRESS], ["LatchToken", IMPL], ...(SNOWBALL ? [["Snowball pad", SNOWBALL.pad], ["Snowball token", SNOWBALL.impl]] : []), ...(PAIRPAD ? [["Pair pad", PAIRPAD.pad], ["Pair token", PAIRPAD.impl]] : []), ...(BUYBACK_ADDR ? [["Buyback wallet", BUYBACK_ADDR]] : []), ["Deployer", DEPLOYER]];
+  const rows = [["LatchPad", PAD_ADDRESS], ["LatchToken", IMPL], ...(SNOWBALL ? [["Pool pad", SNOWBALL.pad], ["Pool token", SNOWBALL.impl]] : []), ...(PAIRPAD ? [["Pair pad", PAIRPAD.pad], ["Pair token", PAIRPAD.impl]] : []), ...(BUYBACK_ADDR ? [["Buyback wallet", BUYBACK_ADDR]] : []), ["Deployer", DEPLOYER]];
   const codes = await Promise.all(rows.map(([, a]) => pub.getCode({ address: a }).catch(() => null)));
   $("contracts").innerHTML = rows.map(([k, a], i) => `<div class="grid gap-x-6 gap-y-1 border-b border-hairline py-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="eyebrow pt-1 text-fg-2">${k}</dt><dd class="min-w-0"><a href="${explorer("address", a)}" target="_blank" rel="noopener" class="font-mono text-xs break-all underline-offset-4 hover:text-ink hover:underline">${a} ↗</a><small data-slot="contract-status-${k}" class="block font-mono text-[0.7rem] text-fg-3">${k === "Deployer" ? "pays the deploy gas · controls nothing" : codes[i] && codes[i] !== "0x" ? `deployed · ${(codes[i].length - 2) / 2} bytes of code` : "not deployed yet"}</small></dd></div>`).join("")
     + `<div class="grid gap-x-6 gap-y-1 border-b border-hairline py-3 sm:grid-cols-[7rem_minmax(0,1fr)]"><dt class="eyebrow pt-1 text-fg-2">Chain</dt><dd class="font-mono text-xs">${esc(CHAIN.name)} · ${CHAIN.id} · gas in HYPE</dd></div>`;
@@ -278,7 +278,7 @@ $("verify").addEventListener("submit", async (e) => {
       if (x.eventName === "Launched") return `Launched <b>${esc(a.name)}</b> ($${esc(a.symbol)}) at <a class="underline" href="coin.html?c=${a.token}">${short(a.token)}</a>`;
       if (x.eventName === "Trade") return `${a.isBuy ? "Bought" : "Sold"} ${fmtNum(a.tokens)} of ${short(a.token)} for ${fmtNum(a.hype, 6)} HYPE (fee ${fmtNum(a.fee, 6)})`;
       if (x.eventName === "PaidOut") return `Paid ${fmtNum(a.paid, 6)} in holder rewards for ${short(a.token)} to ${a.holders} holder${a.holders === 1n ? "" : "s"}`;
-      if (x.eventName === "Rolled") return `Rolled ${fmtNum(a.hype ?? a.amount, 6)} of ${short(a.token)}'s Snowball into its pool (${fmtNum(a.tokensAdded)} coins + ${fmtNum(a.whypeAdded ?? a.quoteAdded, 6)} pair tokens added)`;
+      if (x.eventName === "Rolled") return `Rolled ${fmtNum(a.hype ?? a.amount, 6)} of ${short(a.token)}'s locked-pool pot into its Uniswap pool (${fmtNum(a.tokensAdded)} coins + ${fmtNum(a.whypeAdded ?? a.quoteAdded, 6)} pair tokens added)`;
       if (x.eventName === "BoughtBack") return `Bought back and burned ${fmtNum(a.tokensBurned)} of ${short(a.token)} for ${fmtNum(a.hype, 6)} HYPE`;
       if (x.eventName === "CreatorPaid") return `Paid ${fmtNum(a.amount, 6)} HYPE in creator fees to ${short(a.to)}`;
       return x.eventName; };
@@ -295,7 +295,7 @@ function coinCard(c) {
   <dl class="mt-4 grid grid-cols-2 gap-3 font-mono text-xs">${[["Price", `${fmtNum(c.priceE18, 8)} ${c.unit || "HYPE"}`], ["Mkt cap", `${fmtNum(c.mcapE18)} ${c.unit || "HYPE"}`], ["Volume", `${fmtNum(c.curve.volume)} ${c.unit || "HYPE"}`], ["Trades", String(c.curve.trades)]].map(([k, v]) => `<div><dt class="text-fg-3">${k}</dt><dd class="text-sm">${v}</dd></div>`).join("")}</dl>
   <p class="mt-4 font-mono text-xs text-ink">${lines.length ? lines.join(" · ") : "no rules"}</p>
   <div class="mt-3 h-1.5 border border-ink"><i class="hatch block h-full" style="width:${Math.min(100, c.sold)}%"></i></div>
-  <p class="mt-2 flex justify-between font-mono text-[0.68rem] text-fg-2"><span>${c.sold.toFixed(1)}% of the curve sold</span><span>${c.snowball ? "Snowball" : "pool"} ${fmtNum(c.curve.buybackPool, 4)} ${c.unit || "HYPE"}${c.pair ? ` · paired with ${c.unit}` : ""}</span></p></a>`;
+  <p class="mt-2 flex justify-between font-mono text-[0.68rem] text-fg-2"><span>${c.sold.toFixed(1)}% of the curve sold</span><span>${c.snowball ? "Locked pool" : "pool"} ${fmtNum(c.curve.buybackPool, 4)} ${c.unit || "HYPE"}${c.pair ? ` · paired with ${c.unit}` : ""}</span></p></a>`;
 }
 function paintCoins() {
   const g = $("coin-grid");
