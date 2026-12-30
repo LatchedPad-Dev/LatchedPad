@@ -24,8 +24,8 @@
   },
   "signerV2": {
     "file": "latch-vault-signer-v2.html",
-    "sha256": "e94694c0801118a3b75684524de450be3f87eab4ffe04209a5e27a170f471118",
-    "bytes": 108772
+    "sha256": "b80bf647cb9a863a233526c509a07c617f42c8d518c62ce7e83c11399e086f89",
+    "bytes": 269789
   },
   "hotSigner": {
     "file": "latch-hot-signer.html",

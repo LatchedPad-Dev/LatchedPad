@@ -1,5 +1,5 @@
 /* /simulation. Builds on paper.css: hairlines, one ink for your rules, a grey for the run with none. */
-.sim-presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:26px;font:500 11px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--fg2)}
+.sim-presets{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:26px;font:500 13.5px var(--f-body);color:var(--fg2)}
 .sim-presets span{margin-right:6px}
 .sim-presets button{border:1px solid var(--fg);background:transparent;padding:8px 12px;font:inherit;letter-spacing:inherit;text-transform:inherit;color:var(--fg);cursor:pointer}
 .sim-presets button:hover{background:var(--field)}
@@ -54,7 +54,7 @@
 .sim-chart .cur{stroke:var(--fg);stroke-width:1;opacity:.35}
 .sim-scrub{display:block;margin:8px 0 0 46px}
 .sim-scrub input{width:100%}
-.sim-at-t{font:500 11px var(--f-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink);margin:14px 0 8px}
+.sim-at-t{font:500 13.5px var(--f-body);color:var(--ink);margin:14px 0 8px}
 .sim-at-g{display:grid;grid-template-columns:1fr 1fr;gap:28px}
 .sim-at-g h3{font:400 20px var(--f-serif);margin:0 0 6px}
 .sim-at-g dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0 0 10px;font:13px var(--f-mono)}
@@ -91,7 +91,7 @@
   .sim-out{order:-1}
 }
 @media (max-width:640px){
-  .sim-grid{padding-left:16px;padding-right:16px}
+  .sim-grid{padding-left:20px;padding-right:20px}
   .sim-two,.sim-at-g{grid-template-columns:1fr}
   .sim-r{grid-template-columns:minmax(0,1fr) 110px 44px}
   .sim-scrub{margin-left:0}

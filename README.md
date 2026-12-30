@@ -9,27 +9,19 @@ Latch is a token launchpad on Elysium (chain 99901, native HYPE). A creator writ
 
 ## Status
 
-Updated 2026-12-05. This section changes as each step lands.
+Updated 2026-12-29.
 
 **Live on Elysium mainnet**
-- Launchers v1 to v4. New coins launch on LatchPadV4: rules by stage, up to five payees, holder drops.
-- The Latch Hub: locks, a lock marketplace, a rising floor with floor loans, alliances.
-- LatchBuyback, LatchDrop, LatchZap and LatchScan.
-- The post-quantum vault factory, the vault implementation and the canary (deployed 2026-12-05). The offline signer in `pq/dist/` points at them, and building it from this repository gives the same file (SHA-256 `eb02f8a66dfa50e0b0fbd6810472283b8eae4fb7fabbfdc4e2c9da362a15633b`). The launch page offers it, so a creator can have their fee share paid to a vault.
+- Launchers v1 to v6. New coins launch on LatchPadV5: rules by stage, up to five payees, holder drops, and Latch vaults counted as wallets. Vaults-only coins launch on LatchPadV6; none has launched there yet.
+- The Latch Hub and Hub v2: locks, a rising floor with floor loans, alliances. The first Hub also has a lock marketplace.
+- LatchBuyback, LatchBuybackV2, LatchDrop, LatchZap and LatchScan, with an AI agent (Latcher) for each coin.
+- Vault v2: HSS keys, key rotation and a trading key with a daily limit, used from https://latchedpad.com/wallet.html with an offline signer. `pq/proofs` holds its symbolic proofs, what they assume and what they don't cover.
+- Move in (LatchVaultMover, 2026-12-24, open to everyone since 2026-12-29): makes a vault and moves HYPE and approved coins into it in one transaction.
+- Latch Raise (2026-12-29): presales in USDC with a floor. The page lists only projects Latch has approved; none is listed yet.
+- Coin worlds (2026-12-29): each coin's world in Wander Around, a preliminary version 1.
 - Signed site releases: each release of latchedpad.com is signed with Ed25519 and ML-DSA-65 (`release/README.md` shows how to check the live site).
 
-**Finishing v5** (built and tested; two internal reviews each, `audits/15` to `audits/19`, every finding fixed)
-- [x] LMS verifier, vault, vault factory and canary on mainnet
-- [x] Offline signer pointed at the live factory, and offered on the launch page
-- [x] LatchScan's vault feed
-- [x] Signed release of the site
-- [ ] Latch's own vault, which receives Latch's fee share on v5
-- [ ] LatchPadV5 and LatchBuybackV2 on mainnet, with Latch's vault as treasury
-- [ ] The runner sends buyback HYPE to LatchBuybackV2, which runs without a key
-- [ ] LatchScan indexes v5 coins
-- [ ] latchedpad.com launches new coins on v5
-
-The deploy commands are in `ops/DEPLOY-PQ.md`.
+The contracts have had internal reviews (`audits/`) and no outside audit.
 
 ## What a launch can do
 
@@ -47,7 +39,22 @@ The deploy commands are in `ops/DEPLOY-PQ.md`.
 
 | Contract | Address |
 |---|---|
-| LatchPadV4 (current launcher) | `0x5b6eEDE9709c75aaD9472df0Be4c0D7252DC0513` |
+| LatchPadV5 (current launcher) | `0x4854E3372aD21ABc0F8D7EEB7B674f42F8B4BaaF` |
+| LatchPadV5Ext | `0x8E051eDE20C57D926b09B9a03AFeC1546c073133` |
+| LatchDropV5 | `0x881cd8bD0e105FFdf95F4fb39Ee2d2A434204165` |
+| LatchZap (v5) | `0xA29adfA77790455A2b736d616e34DE0f925ebE91` |
+| LatchBuybackV2 | `0xeBF6ce9529466cBC9A857E3a6bE42fbBd95FA34D` |
+| LatchPadV6 (vaults-only coins) | `0x03A15953DC5E20D19cc7c40d389fC7C15e96e4E3` |
+| LatchDropV6 | `0x81Bbc9cddB7bb30E5D14fd65De3B5A03e267646B` |
+| LatchZapV6 | `0x14d3EEa6B968Ee6e86edB1D23aE780fCd5D6E97b` |
+| LatchHubV2 | `0x7abBbF5366cE2D3F24782033B8Fe62034C03cEeb` |
+| LatchLocksV2 | `0x3F5dC44E1B024e72EE698E325cDd837bBB675904` |
+| LatchAlliancesV2 | `0xfDbE7Cdc2DE7f2c18829fdCA256C37683BCe9420` |
+| Vault v2 factory | `0x37167ebc315D13e760cc2B51B22dde76a7781ac5` |
+| Vault v2 (implementation) | `0xcdc70BE7961255AD357700547aE3FF854c3De089` |
+| LatchVaultMover (Move in) | `0x62A4a360c4ccb4fAC7584fEb0394e60601c5B924` |
+| LatchRaise | `0x605E500D1f68FF16E3c5aF4ea2f1f61e640fd21C` |
+| LatchPadV4 | `0x5b6eEDE9709c75aaD9472df0Be4c0D7252DC0513` |
 | LatchPadV4Ext | `0x347D453fCBc24B8adA1763435e80bd4a0708158D` |
 | LatchDrop | `0x1d49cc8757DF09D83f2Bfcc953E10F9E7290B2F8` |
 | LatchZap (v4) | `0x7A3682eA8697eED4c4e0Ca02628146B5Ec1B55A5` |

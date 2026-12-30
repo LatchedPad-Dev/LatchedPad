@@ -20,7 +20,7 @@ if ! grep -q "^export const SIGNER2 = null" app/js/config.js; then
   V2FILES="pq/dist/latch-vault-signer-v2.html pq/dist/latch-hot-signer.html"
 fi
 
-tar --exclude=app/dist -czf - app build hackathon release/pubkeys.json pq/dist/latch-vault-signer.html pq/dist/manifest.json $V2FILES | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
+tar --exclude=app/dist -czf - app build hackathon timeline release/pubkeys.json pq/dist/latch-vault-signer.html pq/dist/manifest.json pq/js/signer-v2.mjs pq/js/signer-core.mjs pq/js/lms.mjs pq/js/qrlink.mjs $V2FILES | $SSH "$HOST" "mkdir -p $BUILD && rm -rf $BUILD/app && tar --no-same-owner -xzf - -C $BUILD && cp $BUILD/build/package.json $BUILD/build/package-lock.json $BUILD/"
 $SSH "$HOST" bash -s <<EOF
 set -euo pipefail
 cd $BUILD
@@ -29,7 +29,8 @@ H=\$(sha256sum package-lock.json | cut -c1-64)
 if [ "\$(cat node_modules/.lockhash 2>/dev/null)" != "\$H" ]; then npm ci --silent --no-audit --no-fund && echo "\$H" > node_modules/.lockhash; fi
 cd app
 mkdir -p dist && NODE_PATH=../node_modules npx @tailwindcss/cli -i css/latch.tw.css -o dist/latch.css --minify
-npx esbuild js/pages/home-a.js js/pages/launch.js js/pages/coin.js js/pages/connect.js js/pages/scan.js js/pages/simulation.js js/pages/hackathon.js js/pages/preflight.js js/pages/raise.js \
+node ../build/fonts.mjs
+npx esbuild js/pages/home-a.js js/pages/launch.js js/pages/coin.js js/pages/connect.js js/pages/scan.js js/pages/simulation.js js/pages/hackathon.js js/pages/preflight.js js/pages/raise.js js/pages/wallet.js js/pages/timeline.js js/pages/privacy.js js/pages/rob.js js/pages/rob-worker.js js/pages/alerts.js \
   --bundle --splitting --format=esm --platform=browser --target=es2022 --minify --legal-comments=none \
   --outdir=dist --log-level=warning
 EOF
@@ -43,7 +44,7 @@ set -euo pipefail
 cd $BUILD/app
 STAGE=\$(mktemp -d /var/www/.hooked-stage-XXXX)
 cp a.html index.html
-cp -r index.html a.html b.html c.html launch.html coin.html connect.html scan.html simulation.html hackathon.html preflight.html raise.html preflight css dist meta "\$STAGE"/
+cp -r index.html a.html b.html c.html launch.html coin.html connect.html scan.html simulation.html hackathon.html preflight.html raise.html wallet.html timeline.html privacy.html rob.html alerts.html alerts-sw.js alerts-app.json preflight css dist meta img "\$STAGE"/
 mkdir -p "\$STAGE/js" && cp js/intro-gate.js "\$STAGE/js/"
 # the offline vault signer, served as one file; its hash must match the release manifest and app/js/config.js
 WANT=\$(node -e 'console.log(require("../pq/dist/manifest.json").signer.sha256)')

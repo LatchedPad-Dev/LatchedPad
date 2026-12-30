@@ -9,8 +9,7 @@
 <meta property="og:description" content="The same crowd trades your coin with your rules and without them. See what each rule changes.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@latchedpad">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/fonts.css">
 <link rel="stylesheet" href="dist/latch.css">
 <link rel="stylesheet" href="css/paper.css">
 <link rel="stylesheet" href="css/sim.css">
@@ -24,7 +23,7 @@
     <p style="margin-top:12px">Pick a coin's rules and a crowd of traders. The same crowd trades the coin twice from the same random draws, once with your rules and once with none, so every difference you see comes from the rules.</p>
     <div class="sim-presets" role="group" aria-label="Start from">
       <span>Start from</span>
-      <button type="button" data-preset="v4">Latch v4 defaults</button>
+      <button type="button" data-preset="v4">Balanced</button>
       <button type="button" data-preset="snipers">Sniper fee and caps</button>
       <button type="button" data-preset="holders">Holder rewards</button>
       <button type="button" data-preset="slow">Slow and steady</button>
@@ -54,7 +53,7 @@
 
       <section class="panel">
         <h2>The rules</h2>
-        <p class="sub">The same rules a coin can launch with on Latch v4. A rule with a stage switches off when the coin reaches it.</p>
+        <p class="sub">The same rules a coin can launch with. A rule with a stage switches off when the coin reaches it.</p>
         <ul class="sim-rules" id="rules"></ul>
       </section>
 
@@ -115,7 +114,7 @@
       <details class="panel sim-how">
         <summary><h2>How the simulation works</h2></summary>
         <div class="sim-how-b">
-          <p>The coin follows the maths in Latch v4's contracts. Its curve prices each trade from the HYPE in it and the coins left. The sniper fee falls in a straight line to the stage's fee, and anything it charges above that fee goes to buy the coin back and burn it. Latch takes 0.1% of volume, and the rest of the fee splits between the creator, holders, buy-and-burn and the coin's locked pool. Holder rewards are paid every 30 minutes to wallets that held 1% of the circulating supply for the whole half hour. Buy-and-burn runs once an hour, up to 0.06% of the curve's HYPE each time. The loyalty fee follows the seller's buy time, blended by amount.</p>
+          <p>The coin follows the maths in Latch's launcher contracts. Its curve prices each trade from the HYPE in it and the coins left. The sniper fee falls in a straight line to the stage's fee, and anything it charges above that fee goes to buy the coin back and burn it. Latch takes 0.1% of volume, and the rest of the fee splits between the creator, holders, buy-and-burn and the coin's locked pool. Holder rewards are paid every 30 minutes to wallets that held 1% of the circulating supply for the whole half hour. Buy-and-burn runs once an hour, up to 0.06% of the curve's HYPE each time. The loyalty fee follows the seller's buy time, blended by amount.</p>
           <p>The crowd is a model. Snipers buy in the first seconds through several wallets and sell into the first run-up; a sniper who won't pay the fee waits for it to fall. Flippers buy, then sell on a quick gain, a loss or after about 40 minutes. Holders stay for the time you set unless the coin falls hard or runs far. People keep arriving through the run, more of them while the coin is climbing. A trade a rule refuses is tried again when the rule allows it.</p>
           <p>Left out: the Uniswap pool next to the curve (the locked-pool pot is counted and not added as liquidity), gas, the holder drop, and anything people do away from the coin. The numbers show what the rules change for one crowd; a real launch has its own.</p>
         </div>

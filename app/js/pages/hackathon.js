@@ -30,8 +30,8 @@ if (mark) {
   $("hk-count").hidden = false;
   tickTo(mark, (l) => { $("hk-d").textContent = l.d; $("hk-h").textContent = pad(l.h); $("hk-m").textContent = pad(l.m); $("hk-s").textContent = pad(l.s); });
 }
-$("hk-dates").innerHTML = [["Goes live", H.opens], ["Closes", H.closes], ["Results", H.results]]
-  .map(([k, d]) => `<div><small>${k}</small><b>${d ? esc(fmtDate(d)) : "To be announced"}</b></div>`).join("");
+$("hk-dates").innerHTML = [[H.status === "soon" ? "Goes live" : "Opened", H.opens], ["Closes", H.closes], ["Results", H.results]]
+  .map(([k, d]) => `<div><small>${k}</small><b style="white-space:normal">${d ? esc(fmtDate(d)) : k === "Closes" && H.untilShort ? esc(H.untilShort) : k === "Results" && H.untilShort ? "After the 20th launch" : "To be announced"}</b></div>`).join("");
 
 const enter = $("hk-enter");
 if (H.status === "open") enter.href = H.enter;

@@ -1,0 +1,41 @@
+{
+  "updated": "2026-12-29",
+  "done": [
+    { "date": "2026-11-30", "title": "The idea", "text": "Coins with their rules written into their own contracts, launched and traded on Elysium." },
+    { "date": "2026-12-01", "title": "Latch goes live on Elysium", "text": "The launchpad's contracts on mainnet: a bonding curve, a 1% trade fee and buybacks paid for by each coin's own fees." },
+    { "date": "2026-12-01", "title": "$TEST, Snowball and Pairing", "text": "The test coin launches with a Uniswap v3 pool. Snowball coins turn fees into locked liquidity; pair coins trade against HYPE." },
+    { "date": "2026-12-02", "title": "The Hub, $TEST2 and $LATCHED", "text": "The Hub connects any coin to buybacks, locks, lending and alliances. The v3 launcher brings twelve rule modules and the launchpad's own coin, $LATCHED." },
+    { "date": "2026-12-03", "title": "v4 and LatchScan", "text": "Market-cap stages, fee splits, referrals and holder drops. LatchScan goes live at latchedpad.com/scan." },
+    { "date": "2026-12-03", "title": "Hash-based vaults", "text": "Vaults that sign with one-time hash-based keys (RFC 8554) from 24 words on paper, an offline signer, and three internal reviews." },
+    { "date": "2026-12-04", "title": "Vault factory on mainnet", "text": "The vault factory goes live, release signing keys are made (Ed25519 and ML-DSA-65), and the v5 contracts pass two internal reviews." },
+    { "date": "2026-12-05", "title": "Signed releases and the public repo", "text": "Every site release is signed, and anyone can check its files against the manifest. The code is public on GitHub." },
+    { "date": "2026-12-06", "title": "Preflight and migration", "text": "The launch page checks a coin's setup before you sign and returns a signed report. Live coins can move to v5 with rules." },
+    { "date": "2026-12-07", "title": "The hackathon opens", "text": "Entries open. Vault v2 is built: rotating keys, a limited hot key for trades, watchtowers. v6 brings vaults-only coins." },
+    { "date": "2026-12-09", "title": "Hub v2, Latchers and Latch Raise", "text": "Floor loans in Hub v2, an AI agent for each coin, and USDC presales with a floor. Hub v2 and the Raise each pass separate internal reviews." },
+    { "date": "2026-12-12", "title": "LatchedPad v2 on mainnet", "text": "v5 and v6 launchers, Hub v2 and the vault v2 factory go live together. The count to 20 launches starts." },
+    { "date": "2026-12-13", "title": "$SNOWBALL", "text": "The first coin launched on v2." },
+    { "date": "2026-12-14", "title": "Quick launch and bronze reliefs", "text": "Name a coin, pick a style, sign. The home page gets reliefs cast from height maps." },
+    { "date": "2026-12-15", "title": "The site Latcher", "text": "Ask questions on any page, or describe a coin and the Latcher builds its launch setup." },
+    { "date": "2026-12-16", "title": "A Latcher on every coin", "text": "On each LatchScan coin and pool page, a Latcher answers from that coin's own data." },
+    { "date": "2026-12-17", "title": "Signed profiles and drop lists", "text": "Coin profiles and LatchScan's drop lists carry ML-DSA-65 signatures anyone can check." },
+    { "date": "2026-12-18", "title": "Coin worlds, version 1", "text": "A world for each coin on Wander Around, drawn from its rules and trades, where holders meet and build." },
+    { "date": "2026-12-18", "title": "The wallet, versions 1 and 2", "text": "See what your vault holds and does, then trade from it with a hot key the vault limits to a daily amount." },
+    { "date": "2026-12-18", "title": "Signing by QR code", "text": "Sends, exits and key changes are signed on a second device that holds your 24 words and passed to the wallet by QR code." },
+    { "date": "2026-12-24", "title": "Rob this vault", "text": "A page where anyone can try to rob a Latch vault with a stolen key, in simulation on the contracts live on Elysium." },
+    { "date": "2026-12-24", "title": "The vault's rules, proven", "text": "The main rules of vault v2 are formally proven under stated assumptions. What they cover and leave out is on the Rob this vault page." },
+    { "date": "2026-12-24", "title": "The wallet page reads in private", "text": "The wallet page reads the chain through latchedpad.com, which keeps no log of it, so Elysium's RPC sees our server's address in place of yours." },
+    { "date": "2026-12-26", "title": "LatchScan alerts", "text": "Follow wallets and coins on Elysium and get told when they trade. Open as a free trial for 20 wallets." },
+    { "date": "2026-12-28", "title": "Launch links that carry stages", "text": "A link can now open the launch page with a whole setup filled in, stages included, and the sign sheet spells out each one." },
+    { "date": "2026-12-29", "title": "A new design for the site", "text": "A lock drawn with its cover off opens the home page, live coins come straight after it, and the launch page shows what you sign beside the form. One menu, on phones too." },
+    { "date": "2026-12-29", "title": "Move in, in one step", "text": "Make a vault and bring your HYPE and coins from an ordinary wallet in a single transaction, on the wallet page." },
+    { "date": "2026-12-29", "title": "Coin worlds open", "text": "$TEST and $TEST2 open to everyone to explore and build in; other coins' worlds open to their holders. A preliminary version 1." },
+    { "date": "2026-12-29", "title": "Latch Raise on mainnet", "text": "Presales in USDC with a pool and a floor holders can redeem from. The page lists only projects Latch has approved." }
+  ],
+  "next": [
+    { "when": "Next", "title": "The new LATCH and vaults-only coins", "text": "The new LATCH launches on v6, opening vaults-only coins and each coin's Latcher routines." },
+    { "when": "Next", "title": "Latch pages use your vault", "text": "Launch, trade, lock and join raises from your vault, in place of MetaMask." },
+    { "when": "21 Jan to 4 Feb", "title": "The Elysium Precompiles Hackathon", "text": "Our entry: coin rules that read HyperCore live, with caps in dollars and a guard that slows buys when HYPE's book is thin." },
+    { "when": "At 20 launches", "title": "Hackathon results", "text": "When the 20th coin launches on v2: new perks, and the 15 judged winners." },
+    { "when": "Later", "title": "Worlds and wallet, further", "text": "Better graphics and mechanics in coin worlds; the wallet as a browser extension or phone app." }
+  ]
+}

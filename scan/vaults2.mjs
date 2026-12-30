@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS pq2_meta(k TEXT PRIMARY KEY, v TEXT);`);
       else if (e.name === "ClaimPaid") claims.set(String(a.claim), { ...(claims.get(String(a.claim)) || { claim: Number(a.claim) }), payee: a.payee, amount: a.amount, state: "paid" });
       else if (e.name === "ClaimDisputed") { const c = claims.get(String(a.claim)); if (c) c.state = "disputed"; }
       else if (e.name === "KeyRotated") key = a.key;
-      else if (e.name === "HotSet") hot = { alg: Number(a.alg), root: a.root, dailyHype: a.dailyHype, sellBps: Number(a.sellBps), since: e.ts };
+      else if (e.name === "HotSet") hot = { alg: Number(a.alg), I: a.I, root: a.root, dailyHype: a.dailyHype, sellBps: Number(a.sellBps), since: e.ts };
       else if (e.name === "HotCleared") hot = null;
       if (e.name === "Locked") locked = true;
       if (e.name === "Sealed") sealed = true;

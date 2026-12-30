@@ -3,11 +3,13 @@
 // signature is shown, one signature in flight at a time.
 import * as S from "../js/signer-v2.mjs";
 import { keccak_256 } from "@noble/hashes/sha3";
-import { encodeFunctionData, parseEther, isAddress, getAddress } from "viem";
+import { encodeFunctionData, parseEther, formatEther, decodeAbiParameters, isAddress, getAddress } from "viem";
+import * as Q from "../js/qrlink.mjs";
 
 const $ = (id) => document.getElementById(id);
 const DEPLOYED = { 99901: { factory: "0x37167ebc315D13e760cc2B51B22dde76a7781ac5", implementation: "0xcdc70BE7961255AD357700547aE3FF854c3De089" }, 99801: null }; // vault v2 on Elysium mainnet, from deployments/99901-v6.json (ops/apply-signer-v2.sh)
 const deployment = (chainId) => DEPLOYED[chainId] || { factory: $("factory").value.trim(), implementation: $("impl").value.trim() };
+let req = null, stopScan = null, stopShow = null;
 let master = null, K = null, KS = null, signIndex = null, Pol = null, vault = null, journal = null, keyChain = null, keyIndex = null, deployed = null, watchers = [], last = null;
 
 const db = new Promise((res, rej) => {
@@ -21,6 +23,11 @@ const loadJournal = (key) => tx("readonly", (s) => s.get(key));
 const saveJournal = (j) => tx("readwrite", (s) => s.put(JSON.parse(JSON.stringify(j))));
 const withJournal = (key, fn) => navigator.locks.request(`latch-vault-signer-v2:${key}`, async () => fn(await loadJournal(key)));
 const show = (id, on = true) => { $(id).hidden = !on; };
+// a nudge toward airplane mode (PLAN-PRIVACY P1): browsers report "online" for any network link, so this can't prove
+// the device is offline, only warn when it plainly isn't
+const paintOnline = () => show("online", navigator.onLine !== false);
+addEventListener("online", paintOnline); addEventListener("offline", paintOnline);
+paintOnline();
 function msg(id, text, bad = false) { const e = $(id); e.textContent = text; e.className = bad ? "note bad" : "note"; }
 const json = (x) => JSON.stringify(x, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2);
 const lines = (s) => s.split(/[\s,]+/).filter(Boolean);
@@ -75,7 +82,7 @@ $("keygen").onclick = async () => {
       : { ...common, startLocked: true });
   } catch (e) { return msg("keymsg", e.message, true); }
   vault = S.vaultAddress(Pol, chainId, dep.factory, dep.implementation);
-  keyChain = chainId; keyIndex = j; deployed = null; last = null;
+  keyChain = chainId; keyIndex = j; deployed = null; last = null; req = null; hideOut(); hidePol();
   $("mined").value = ""; $("rnext").value = "";
   const key = S.keyId(KS);
   const notes = [];
@@ -224,6 +231,10 @@ $("sign").onclick = async () => {
       ? encodeFunctionData({ abi: S.VAULT_ABI, functionName: "vetoAll", args: [BigInt(out.deadline), out.sig] })
       : encodeFunctionData({ abi: S.VAULT_ABI, functionName: "executePQ", args: [last, BigInt(out.deadline), out.sig] });
     const waits = kind === S.KIND.ROTATE || (Pol.committed && ![S.KIND.CLEAR_HOT, S.KIND.ADD_FREEZE, S.KIND.UNFREEZE, S.KIND.ACK_FREEZE, S.KIND.DISPUTE_FREEZE, S.KIND.VETO].includes(kind));
+    const matches = req && req.kind === kind && (kind === S.KIND.ROTATE || kind === S.KIND.VETO || req.data.toLowerCase() === data.toLowerCase());
+    showOut({ t: "sig", v: 1, chain: keyChain, vault, kind, data, index: out.index, deadline: out.deadline, sig: out.sig },
+      req && !matches ? "The form was changed after the code was read, so this signature is for what the form shows. The wallet will refuse it if that isn't what it asked for." : null);
+    req = null;
     msg("signmsg", `Signature ${out.index}, valid until ${new Date(out.deadline * 1000).toISOString()}. Send this data to ${vault} from any account. To retry, re-send these same bytes.${waits ? " This action is queued, not run: once its wait is over, enter its queue id below and send the data that makes." : ""} ${out.warn || ""}`);
   } catch (e) { msg("signmsg", e.message, true); }
 };
@@ -241,6 +252,7 @@ $("burn").onclick = async () => {
     const args = await withJournal(journal.key, async (stored) => { if (stored) journal = { ...stored, vault }; return S.burnArgs(journal, Math.floor(Date.now() / 1000)); });
     if (!args) return msg("signmsg", "No signature is pending on this device.");
     $("out").value = encodeFunctionData({ abi: S.VAULT_ABI, functionName: "burnLeaf", args });
+    showOut({ t: "burn", v: 1, chain: keyChain, vault: journal.inflight.vault || vault, kind: args[1], hash: args[2], deadline: Number(args[3]), sig: args[4] });
     msg("signmsg", `Burn data for signature ${journal.inflight.index}. Send it to ${journal.inflight.vault || vault} from any account. It moves nothing; once it is mined, read the chain again and sign.`);
   } catch (e) { msg("signmsg", e.message, true); }
 };
@@ -292,4 +304,78 @@ $("restorej").onclick = async () => {
     await saveJournal(journal);
   });
   msg("restoremsg", `Journal set to signature ${journal.next}: 8 past the higher of the chain's counter and this device's.${journal.inflight ? ` Signature ${journal.inflight.index} is still pending: it runs, or is burned after its deadline, before the next one.` : ""}`);
+};
+
+// ── QR handoff with the Latch wallet (PLAN-WALLET phase 3) ─────────────────────
+// The wallet's code asks for one action. This page decodes the action itself, fills the form from it and says what it
+// does; the signature goes back as a code. The journal rules are the same as for an action typed into the form.
+function hideOut() { if (stopShow) stopShow(); stopShow = null; show("qout", false); }
+function showOut(m, note = null) {
+  hideOut();
+  const s = Q.show($("qcode"), m);
+  stopShow = s.stop;
+  $("qcopy").onclick = () => navigator.clipboard.writeText(s.text);
+  $("qoutmsg").textContent = (note ? note + " " : "") + (m.t === "burn"
+    ? "For the Latch wallet: this burns the expired signature. Hold it up to the wallet's camera, or copy the text into it."
+    : "For the Latch wallet: hold this up to its camera, or copy the text into it. It checks the signature against what it asked for and sends it from its gas account.");
+  show("qout");
+}
+const D = (types, data) => decodeAbiParameters(types.map((type) => ({ type })), data);
+const KIND_FORM = { [S.KIND.SEND_HYPE]: "hype", [S.KIND.SEND_ERC20]: "erc20", [S.KIND.EXIT]: "exit", [S.KIND.SET_HOT]: "sethot", [S.KIND.CLEAR_HOT]: "clearhot", [S.KIND.UNFREEZE]: "unfreeze", [S.KIND.ROTATE]: "rotate", [S.KIND.VETO]: "veto" };
+function useRequest(r) {
+  if (r.t !== "req") throw new Error("That code is not a request to sign. It may be one this page made.");
+  if (!Pol) throw new Error("Build the key in step 2 first.");
+  if (Number(r.chain) !== keyChain) throw new Error(`The request is for chain ${r.chain}, and the key was built for chain ${keyChain}.`);
+  if (!isAddress(r.vault) || getAddress(r.vault) !== vault) throw new Error(`The request is for vault ${r.vault}, and this page built vault ${vault}. Build the key for that vault (step 2) and scan again.`);
+  const form = KIND_FORM[r.kind];
+  if (!form) throw new Error("This page signs that action only from the form, not from a code.");
+  const set = (id, v) => { $(id).value = String(v); };
+  if (r.kind === S.KIND.SEND_HYPE) { const [to, amt] = D(["address", "uint256"], r.data); set("h-to", to); set("h-amt", formatEther(amt)); }
+  else if (r.kind === S.KIND.SEND_ERC20) { const [tok, to, amt] = D(["address", "address", "uint256"], r.data); set("e-token", tok); set("e-to", to); set("e-amt", amt); }
+  else if (r.kind === S.KIND.EXIT) { const [to, toks, locks] = D(["address", "address[]", "uint256[]"], r.data); set("x-to", to); set("x-tokens", toks.join("\n")); set("x-locks", locks.join(" ")); }
+  else if (r.kind === S.KIND.SET_HOT) { const [alg, I, root, daily, bps] = D(["uint8", "bytes16", "bytes32", "uint128", "uint16"], r.data); set("s-alg", alg); set("s-i", I); set("s-root", root); set("s-daily", formatEther(daily)); set("s-share", Number(bps) / 100); }
+  else if (r.kind === S.KIND.ROTATE) { if (!(Number.isInteger(r.rotateTo) && r.rotateTo >= 0)) throw new Error("The request names no vault number for the new key."); set("r-index", r.rotateTo); }
+  $("kind").value = form === "veto" ? "veto" : form;
+  $("kind").onchange();
+  if (Number.isFinite(r.hours)) set("hours", Math.min(24, Math.max(0.1, r.hours)));
+  if (Number.isInteger(r.mined) && r.mined >= 0 && !(Number($("mined").value) > r.mined)) set("mined", r.mined);
+  req = { kind: r.kind, data: r.kind === S.KIND.ROTATE || r.kind === S.KIND.VETO ? null : r.data };
+  return Q.describe(r.kind, r.data, { rotateTo: r.rotateTo });
+}
+function took(r) {
+  try {
+    const words = useRequest(r);
+    msg("qmsg", `The wallet asks to sign this for vault ${vault}:\n${words}\nThe form below now holds it. Check it, then press Sign.`);
+    $("sign").scrollIntoView({ block: "center" });
+  } catch (e) { msg("qmsg", e.message, true); }
+}
+const col = Q.collector();
+async function stopCam() { if (stopScan) stopScan(); stopScan = null; show("qvideo", false); show("qstop", false); show("qprog", false); }
+$("qscan").onclick = async () => {
+  await stopCam(); col.reset(); msg("qmsg", "");
+  try {
+    show("qvideo"); show("qstop");
+    stopScan = await Q.scan($("qvideo"), (text) => {
+      let r; try { r = col.add(text); } catch (e) { msg("qmsg", e.message, true); return; }
+      if (!r) return;
+      show("qprog"); $("qprog").textContent = `Read ${r.have} of ${r.n} parts.`;
+      if (r.msg) { stopCam(); took(r.msg); }
+    });
+  } catch (e) { stopCam(); msg("qmsg", (e.name === "NotAllowedError" ? "The camera was not allowed. " : e.name === "NotFoundError" ? "No camera found. " : "") + (e.message || String(e)) + " You can paste the code's text instead.", true); }
+};
+$("qstop").onclick = stopCam;
+$("qpaste").onclick = () => { show("qpastef"); $("qtext").focus(); };
+$("qread").onclick = () => { try { took(Q.readText($("qtext").value)); $("qtext").value = ""; } catch (e) { msg("qmsg", e.message, true); } };
+
+// The vault's address and policy for the wallet's move-in (wallet phase 4). Nothing secret: the policy is public once
+// the vault exists, and the wallet checks the address against the factory.
+let stopPol = null;
+function hidePol() { if (stopPol) stopPol(); stopPol = null; show("polout", false); }
+$("polshow").onclick = () => {
+  if (!Pol || !vault) return msg("keymsg", "Build the key first.", true);
+  hidePol();
+  const s = Q.show($("polcode"), { t: "pol", v: 1, chain: keyChain, vault, factory: deployment(keyChain).factory, policy: Pol });
+  stopPol = s.stop;
+  $("polcopy").onclick = () => navigator.clipboard.writeText(s.text);
+  show("polout");
 };

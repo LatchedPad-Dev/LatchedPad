@@ -13,7 +13,7 @@ The first 20 coins launched on LatchedPad v2, counted from midnight PST on 12 De
 - **A place on the homepage** of latchedpad.com, and a hackathon tag on the coin's LatchScan page.
 - **A security review** of the coin's setup, published only if the team agrees.
 
-More perks are announced when the 20th coin launches. The judged contest below stays as it was.
+The hackathon stays open until the 20th of these coins launches. More perks are announced then, and the 15 judged winners below are picked and announced after it, so every entry made until then counts.
 
 ## What winners get
 

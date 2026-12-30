@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Alerts · LatchScan</title>
+<meta name="description" content="Pick wallets and coins on Elysium. LatchScan tells you when they move.">
+<link rel="stylesheet" href="dist/fonts.css">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/alerts.css">
+<link rel="manifest" href="alerts-app.json">
+<script type="module" src="dist/alerts.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k" id="al-k">LatchScan alerts</p>
+    <h1>Know when they <em>move.</em></h1>
+    <p>Pick wallets and coins on Elysium. LatchScan reads every trade and tells you when one of yours does something, usually within half a minute.</p>
+  </div>
+
+  <div class="wrap al-in" id="signin" hidden>
+    <p id="si-text"></p>
+    <button type="button" class="btn" id="si-btn">Connect a wallet</button>
+    <p class="hint" id="si-hint">You sign a message to show the address is yours. It sends nothing and costs nothing.</p>
+  </div>
+
+  <div class="wrap grid2" id="desk" hidden>
+    <section class="panel" aria-labelledby="h-feed">
+      <h2 id="h-feed">Your alerts</h2>
+      <p class="sub" id="feed-sub"></p>
+      <ol class="al-feed" id="feed"></ol>
+    </section>
+    <div>
+      <section class="panel" aria-labelledby="h-w">
+        <h2 id="h-w">Wallets</h2>
+        <p class="sub">Any trade by these wallets over <input type="number" id="wmin" min="0" max="1000000" step="10" aria-label="Smallest trade in dollars"> dollars.</p>
+        <ul class="al-list" id="wallets"></ul>
+        <form class="al-add" id="addw"><input type="text" id="w-a" placeholder="0x… wallet address" autocomplete="off" spellcheck="false" aria-label="Wallet address"><input type="text" id="w-n" placeholder="Name" maxlength="24" autocomplete="off" aria-label="Name for this wallet"><button class="btn ghost">Follow</button></form>
+      </section>
+      <section class="panel" aria-labelledby="h-c">
+        <h2 id="h-c">Coins</h2>
+        <p class="sub">A big trade, or a fast change in price within 10 minutes. Wallets that trade like bots are left out.</p>
+        <ul class="al-list" id="coins"></ul>
+        <form class="al-add" id="addc"><input type="text" id="c-a" placeholder="Symbol or 0x… address" autocomplete="off" spellcheck="false" aria-label="Coin symbol or address"><button class="btn ghost">Find</button></form>
+        <ul class="al-found" id="found"></ul>
+      </section>
+      <section class="panel" id="ideas-box" aria-labelledby="h-i" hidden>
+        <h2 id="h-i">From your week</h2>
+        <p class="sub">Coins you traded in the last 7 days, and wallets that bought the most of them. Large buyers aren't always right.</p>
+        <div class="al-ideas" id="ideas"></div>
+      </section>
+      <section class="panel" aria-labelledby="h-s">
+        <h2 id="h-s">How you hear about it</h2>
+        <label class="al-sw"><input type="checkbox" class="tg" id="sw-notice"><span><b>Notices on this device</b><small id="notice-note"></small></span></label>
+        <label class="al-sw"><input type="checkbox" class="tg" id="sw-fresh"><span><b>New coins with early buyers</b><small>A coin under a day old reaches 20 buyers and $1,000 traded. <span class="rec"></span></small></span></label>
+      </section>
+      <section class="panel" aria-labelledby="h-d">
+        <h2 id="h-d">Your data</h2>
+        <p class="sub">LatchScan keeps your address, these lists, your alerts for 7 days, which days you used this page, and an address for sending notices if they're on. Other users can't see who you follow. LatchScan's operators could.</p>
+        <button type="button" class="btn ghost" id="out">Sign out</button> <button type="button" class="btn ghost" id="leave">Delete my data</button>
+      </section>
+    </div>
+  </div>
+
+  <div class="wrap"><section class="panel al-rec" aria-labelledby="h-r">
+    <h2 id="h-r">How new coins turned out</h2>
+    <p class="sub">Every coin that reached 20 buyers and $1,000 traded in its first day, and its price a day after that. Coins with no trades keep their last price, so the falls can be larger than shown.</p>
+    <div class="al-nums" id="rec"></div>
+    <p class="hint">An alert says what happened. It doesn't say what to do about it, and past prices don't tell you the next one.</p>
+  </section></div>
+</main>
+</body>
+</html>

@@ -6,6 +6,7 @@ import * as PQ from "../pqvault.js";
 import { SIGNER } from "../config.js";
 import { checks as pfChecks, report as pfReport, simSummary } from "../preflight.js";
 import { encodeAbiParameters, keccak256, bytesToHex } from "viem";
+import { newWords, keyFromWords } from "../pqprofile.js";
 const enc = (types, vals) => encodeAbiParameters(types.map((type) => ({ type })), vals);
 
 await chrome("launch");
@@ -100,7 +101,63 @@ document.getElementById("styles").innerHTML = STYLES.map((t) => `<label class="s
 function applyStyle(key) {
   const t = STYLES.find((x) => x.key === key);
   if (!t) return;
-  const S = t.set;
+  fromLatcher = false;
+  applySet(t.set, key);
+}
+// a setup from the site Latcher (js/sitelatcher.js) comes in the link as ?plan=, base64url JSON {v:1, set}; every value
+// is checked against this page's own limits here, and anything out of range drops the whole plan
+function latcherPlan() {
+  const raw = new URLSearchParams(location.search).get("plan");
+  if (!raw || raw.length > 2000) return null;
+  try {
+    const o = JSON.parse(atob(raw.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((raw.length + 3) % 4)));
+    const S = o && o.v === 1 ? o.set : null;
+    if (!S) return null;
+    const num = (v, a, b) => { v = Number(v); return Number.isFinite(v) && v >= a && v <= b ? v : NaN; };
+    const SECS = [600, 3600, 21600, 86400, 604800], RAMP = [0, 3600, 21600, 86400, 604800];
+    const rules = {}, mods = {};
+    if (S.rules?.cap) rules.cap = { capStart: num(S.rules.cap.capStart, 0.0001, 100), capEnd: num(S.rules.cap.capEnd, 0.0001, 100), ramp: RAMP.includes(+S.rules.cap.ramp) ? +S.rules.cap.ramp : NaN };
+    if (S.rules?.max) rules.max = { maxPct: num(S.rules.max.maxPct, 0.0001, 100) };
+    if (S.mods?.cool) mods.cool = { coolMins: Math.round(num(S.mods.cool.coolMins, 1, 1440)) };
+    if (S.mods?.daily) mods.daily = { dailyPct: Math.round(num(S.mods.daily.dailyPct, 10, 100)) };
+    if (S.mods?.bundle) mods.bundle = { bundleSecs: Math.round(num(S.mods.bundle.bundleSecs, 1, 3600)) };
+    if (S.mods?.latchonly) mods.latchonly = {};
+    const split = Array.isArray(S.split) && S.split.length === 3 ? S.split.map((x) => num(x, 0, 100)) : [NaN];
+    const out = { rules, mods, sniper: [Math.round(num(S.sniper?.[0], 0, 25)), Math.round(num(S.sniper?.[1], 1, 60))], fee: num(S.fee, 0.1, 3), split,
+      loy: S.loy ? [num(S.loy[0], 0.5, 5), SECS.includes(+S.loy[1]) ? +S.loy[1] : NaN] : null };
+    const all = [...Object.values(rules).flatMap(Object.values), ...Object.values(mods).flatMap(Object.values), ...out.sniper, out.fee, ...split, ...(out.loy || [])];
+    if (all.some((v) => Number.isNaN(v)) || split.reduce((a, b) => a + b, 0) > 100) return null;
+    // stages after launch, as [market cap mark, fee %, you %, holders %, burns %], and the stages a library rule is on for
+    if (S.stages) {
+      if (!Array.isArray(S.stages) || S.stages.length < 1 || S.stages.length > 4) return null;
+      out.stages = S.stages.map((s) => [num(s?.[0], 0.0001, 1e9), num(s?.[1], 0.1, 3), num(s?.[2], 0, 100), num(s?.[3], 0, 100), num(s?.[4], 0, 100)]);
+      if (out.stages.some((s, i) => s.some(Number.isNaN) || s[2] + s[3] + s[4] > 100 || (i && s[0] <= out.stages[i - 1][0]))) return null;
+      out.win = {};
+      for (const [k, w] of Object.entries(S.win || {})) {
+        const [from, until] = [Number(w?.[0]), Number(w?.[1])], n = out.stages.length;
+        if (!mods[k] || !Number.isInteger(from) || !Number.isInteger(until) || from < 0 || from > n || until < 0 || until > n || (until && until <= from)) return null;
+        out.win[k] = [from, until];
+      }
+    }
+    out.by = o.by === "link" ? "link" : "latcher"; // "link": a setup shared as a launch link
+    return out;
+  } catch { return null; }
+}
+let fromLatcher = false, latcherEdited = false, planBy = "latcher", planStages = false;
+const NOTE_BY = { latcher: "Set up by the Latcher from your description.", link: "This setup came with the link you opened." };
+// a plan's stages replace what's there; a style picked afterwards clears the plan's stages and leaves the creator's own
+function setStages(S) {
+  if (!S.stages && !planStages) return;
+  planStages = !!S.stages;
+  stagesEl.innerHTML = (S.stages || []).map((_, i) => stageRow(i)).join("");
+  [...stagesEl.children].forEach((li, i) => ["mark", "fee", "cr", "rw", "bn"].forEach((k, j) => (li.querySelector(`[data-k="${k}"]`).value = String(S.stages[i][j]))));
+  windowsUi();
+  for (const [k, w] of Object.entries(S.win || {})) {
+    const box = document.querySelector(`[data-win="${MODS.find((m) => m.key === k).id}"]`);
+    box.querySelector('[data-k="from"]').value = w[0]; box.querySelector('[data-k="until"]').value = w[1];
+  }
+}
+function applySet(S, key) {
   applying = true;
   for (const b of form.querySelectorAll('input[name="rule"]')) {
     const k = RULES.find((r) => String(r.flag) === b.value)?.key, v = S.rules?.[k];
@@ -117,14 +174,22 @@ function applyStyle(key) {
   [$("crShare").value, $("rwShare").value, $("bnShare").value] = S.split;
   $("loyPct").value = S.loy ? S.loy[0] : 0;
   if (S.loy) $("loySecs").value = S.loy[1];
-  style = key; styleEdited = false;
-  form.querySelector(`input[name="style"][value="${key}"]`).checked = true;
+  setStages(S);
+  style = key; styleEdited = false; latcherEdited = false;
+  for (const r of form.querySelectorAll('input[name="style"]')) r.checked = r.value === key;
+  document.getElementById("latcher-note").hidden = !fromLatcher;
+  document.getElementById("latcher-by").textContent = NOTE_BY[planBy];
   applying = false;
   paint();
 }
 // a change to anything a style sets means the creator is now signing their own settings
 const STYLE_FIELDS = new Set(["rule", "mod", "snBps", "snMins", "fee", "crShare", "rwShare", "bnShare", "loyPct", "loySecs"]);
-const styleTouched = (e) => { if (!applying && style && (STYLE_FIELDS.has(e.target.name) || e.target.closest?.(".rule-opt"))) styleEdited = true; };
+const styleTouched = (e) => {
+  if (!applying && fromLatcher && e.target.closest?.("[data-stage], [data-win]")) latcherEdited = true;
+  if (applying || !(STYLE_FIELDS.has(e.target.name) || e.target.closest?.(".rule-opt"))) return;
+  if (style) styleEdited = true;
+  if (fromLatcher) latcherEdited = true;
+};
 form.addEventListener("input", styleTouched); form.addEventListener("change", styleTouched);
 document.getElementById("styles").addEventListener("click", (e) => { const i = e.target.closest('input[name="style"]'); if (i) applyStyle(i.value); });
 document.getElementById("styles").addEventListener("change", (e) => { if (e.target.name === "style" && e.target.value !== style) applyStyle(e.target.value); });
@@ -135,25 +200,26 @@ function styleUi(d) {
   for (const c of document.querySelectorAll(".style-card")) c.classList.toggle("on", c.querySelector("input").checked);
   const t = STYLES.find((x) => x.key === style);
   document.getElementById("bar-name").textContent = d.name || "Unnamed coin";
-  const bits = [d.symbol ? `$${d.symbol}` : null, t ? `${t.name}${styleEdited ? ", edited" : ""}` : "your own rules", info?.pair ? `${Number($("fee").value).toFixed(1)}% fee` : null];
+  const bits = [d.symbol ? `$${d.symbol}` : null, t ? `${t.name}${styleEdited ? ", edited" : ""}` : fromLatcher ? `${planBy === "link" ? "set up by your link" : "set up by the Latcher"}${latcherEdited ? ", edited" : ""}` : "your own rules", info?.pair ? `${Number($("fee").value).toFixed(1)}% fee` : null];
   document.getElementById("bar-sub").textContent = bits.filter(Boolean).join(" · ");
 }
 
 
 // ── v4: stages, payees, referrals, loyalty fee, holder drop, rule windows ──
 const stagesEl = document.getElementById("stages"), payeesEl = document.getElementById("payees");
-const stageRow = (i) => `<li class="border border-hairline p-3" data-stage><p class="mb-2 flex items-baseline justify-between font-mono text-xs"><b class="font-normal text-ink">Stage <span data-n>${i + 2}</span></b><button type="button" data-rm class="text-fg-2 hover:text-foreground">remove</button></p>
+const stageRow = (i) => `<li class="border border-hairline p-3" data-stage><p class="mb-2 flex items-baseline justify-between text-[0.95rem]"><b class="font-normal text-ink">Stage <span data-n>${i + 2}</span></b><button type="button" data-rm class="text-fg-2 hover:text-foreground">remove</button></p>
   <div class="grid gap-3 sm:grid-cols-5"><label class="field sm:col-span-5"><span>From a market cap of (<span data-unit>HYPE</span>)</span><input type="text" data-k="mark" inputmode="decimal" placeholder="e.g. 100"></label>
   <label class="field"><span>Fee %</span><input type="number" data-k="fee" value="1" min="0.1" max="3" step="0.1"></label>
   <label class="field"><span>You %</span><input type="number" data-k="cr" value="0" min="0" max="100" step="5"></label>
   <label class="field"><span>Holders %</span><input type="number" data-k="rw" value="0" min="0" max="100" step="5"></label>
   <label class="field"><span>Burns %</span><input type="number" data-k="bn" value="100" min="0" max="100" step="5"></label>
-  <p class="field self-end pb-2 font-mono text-xs text-fg-2">Locked pool <b data-sb class="font-normal">0%</b></p></div></li>`;
-const payeeRow = (first) => `<li class="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2" data-payee><label class="field"><span>${first ? "Wallet (blank = yours)" : "Wallet"}</span><input type="text" data-k="to" placeholder="${first ? "your wallet" : "0x…"}" spellcheck="false" autocomplete="off"></label><label class="field"><span>Share %</span><input type="number" data-k="pct" value="${first ? 100 : 0}" min="1" max="100" step="1"></label>${first ? "<span></span>" : `<button type="button" data-rm class="pb-2 font-mono text-xs text-fg-2 hover:text-foreground">remove</button>`}</li>`;
+  <p class="field self-end pb-2 text-[0.95rem] text-fg-2">Locked pool <b data-sb class="font-normal">0%</b></p></div></li>`;
+const payeeRow = (first) => `<li class="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2" data-payee><label class="field"><span>${first ? "Wallet (blank = yours)" : "Wallet"}</span><input type="text" data-k="to" placeholder="${first ? "your wallet" : "0x…"}" spellcheck="false" autocomplete="off"></label><label class="field"><span>Share %</span><input type="number" data-k="pct" value="${first ? 100 : 0}" min="1" max="100" step="1"></label>${first ? "<span></span>" : `<button type="button" data-rm class="pb-2 text-[0.95rem] text-fg-2 hover:text-foreground">remove</button>`}</li>`;
 payeesEl.innerHTML = payeeRow(true);
 const renumber = () => stagesEl.querySelectorAll("[data-n]").forEach((n, i) => (n.textContent = i + 2));
 document.getElementById("add-stage").addEventListener("click", () => {
   if (stagesEl.children.length >= 4) return;
+  if (fromLatcher) latcherEdited = true;
   stagesEl.insertAdjacentHTML("beforeend", stageRow(stagesEl.children.length));
   paint();
 });
@@ -164,7 +230,7 @@ if (PQ.available()) {
   document.getElementById("pq-sig").textContent = `SHA-256 ${SIGNER.sha256}`;
   document.getElementById("pq-dl").href = SIGNER.file;
   document.getElementById("pq-use").addEventListener("click", async () => {
-    out.className = "mt-3 whitespace-pre-line font-mono text-xs"; out.textContent = "Checking…";
+    out.className = "mt-3 whitespace-pre-line text-[0.95rem]"; out.textContent = "Checking…";
     try {
       const r = await PQ.check(document.getElementById("pq-policy").value, document.getElementById("pq-addr").value.trim() || null, wallet.account);
       payeesEl.querySelector('[data-payee] [data-k="to"]').value = r.address;
@@ -177,6 +243,7 @@ document.getElementById("add-payee").addEventListener("click", () => { if (payee
 form.addEventListener("click", (e) => {
   const rm = e.target.closest("[data-rm]");
   if (!rm) return;
+  if (fromLatcher && rm.closest("[data-stage]")) latcherEdited = true;
   rm.closest("li").remove(); renumber(); paint();
 });
 // each library rule can switch on at one stage and off at a later one (shown once there are stages)
@@ -349,10 +416,10 @@ function paintV4(d) {
       }
     } else if ($("migFrom").value.trim()) lines.push("Checking the old coin…");
     mo.textContent = lines.join("\n");
-    mo.className = `mt-1 whitespace-pre-line font-mono text-[0.7rem] ${migState.err || mi?.allowed === false || mi?.why ? "text-red-700" : "text-fg-2"}`;
+    mo.className = `mt-1 whitespace-pre-line text-sm ${migState.err || mi?.allowed === false || mi?.why ? "text-red-700" : "text-fg-2"}`;
     const p = pqCommitOf($("pqcKey").value), o = document.getElementById("pqc-out");
     o.textContent = p.err || (p.commit ? `Recorded at launch: ${p.commit}` : "");
-    o.className = `mt-1 font-mono text-[0.7rem] break-all ${p.err ? "text-red-700" : "text-fg-2"}`;
+    o.className = `mt-1 text-sm break-all ${p.err ? "text-red-700" : "text-fg-2"}`;
   }
 }
 // the holder drop's snapshot, taken by LatchScan when the creator signs; the list is public at SCAN_API/drop/<root>
@@ -466,6 +533,23 @@ async function checkPair() {
   paint();
 }
 
+// what stages and the loyalty fee do, spelled out on the sheet the creator signs from
+const SPAN = (s) => (s % 86400 === 0 ? [s / 86400, "day"] : s % 3600 === 0 ? [s / 3600, "hour"] : [s / 60, "minute"]), span = (s) => { const [n, u] = SPAN(s); return n === 1 ? `${u === "hour" ? "an" : "a"} ${u}` : `${n} ${u}s`; };
+function ruleStages(id) {
+  if (!stagesEl.children.length) return "";
+  const w = document.querySelector(`[data-win="${id}"]`), f = Number(w.querySelector('[data-k="from"]').value || 0), u = Number(w.querySelector('[data-k="until"]').value || 0);
+  return (f ? `, from stage ${f + 1}` : "") + (u ? `, until stage ${u + 1}` : "");
+}
+function v4Lines(d) {
+  const out = [], x = d.extra, unit = $("pair").value === "hype" ? "HYPE" : pairState.sym || "pair tokens";
+  if (x?.loyaltyBps) out.push(["loy", "Loyalty fee", `+${x.loyaltyBps / 100}% on a sell within ${span(x.loyaltySecs)} of a buy, to holders`]);
+  (d.stages || []).slice(1).forEach((s, i) => {
+    const pool = 10000 - s.creatorBps - s.rewardsBps - s.burnBps, parts = [["holders", s.rewardsBps], ["burns", s.burnBps], ["locked pool", pool], ["you", s.creatorBps]].filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v / 100}%`);
+    out.push(["stage", `Stage ${i + 2}, from ${s.mcap ? fmtNum(Number(formatUnits(s.mcap, 18))) : "?"} ${unit}`, `${s.feeBps / 100}% fee · ${parts.join(", ")}`]);
+  });
+  return out;
+}
+
 function paint() {
   for (const o of form.querySelectorAll(".rule-opt")) o.classList.toggle("on", !!o.querySelector('input[name="rule"], input[name="mod"]')?.checked);
   const d = read();
@@ -475,9 +559,9 @@ function paint() {
   document.getElementById("sh-curve").textContent = `${$("virtual").value} HYPE`;
   const lines = ruleLines(d.claims);
   const row = (k, v) => `<li class="flex items-baseline gap-2 py-1"><span class="shrink-0">${esc(k)}</span><i aria-hidden="true" class="min-w-4 flex-1 border-b border-dotted border-fg-3"></i><span class="min-w-0 text-right text-ink">${esc(v)}</span></li>`;
-  const modLines = info?.v3 ? [...form.querySelectorAll('input[name="mod"]:checked')].map((b) => { const m = MODS[Number(b.value)]; let t = "on"; try { t = m.say(); } catch {} return [m.key, m.name, t]; }) : [];
+  const modLines = info?.v3 ? [...form.querySelectorAll('input[name="mod"]:checked')].map((b) => { const m = MODS[Number(b.value)]; let t = "on"; try { t = m.say(); } catch {} return [m.key, m.name, t + ruleStages(m.id)]; }) : [];
   const snOn = info?.v3 ? Number($("snBps").value) : 0;
-  const all = [...lines, ...modLines, ...(snOn ? [["sniper", "Sniper fee", `${snOn}%, falling to the fee over ${$("snMins").value} min`]] : [])];
+  const all = [...lines, ...modLines, ...(snOn ? [["sniper", "Sniper fee", `${snOn}%, falling to the fee over ${$("snMins").value} min`]] : []), ...(info?.v4 ? v4Lines(d) : [])];
   document.getElementById("sh-rules").innerHTML = all.length ? all.map(([, n, t]) => row(n, t)).join("") : `<li class="py-1 text-fg-2">No rules. This coin moves freely.</li>`;
   if (info?.v3) {
     const sn = Number($("snBps").value);
@@ -510,7 +594,7 @@ function paint() {
 function syncUrl(d) {
   styleUi(d);
   const keys = RULES.filter((r) => d.claims.flags & r.flag).map((r) => r.key);
-  { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); style && !styleEdited ? q.set("style", style) : q.delete("style"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
+  { const q = new URLSearchParams(location.search); keys.length ? q.set("rules", keys.join(",")) : q.delete("rules"); style && !styleEdited ? q.set("style", style) : q.delete("style"); if (!fromLatcher || latcherEdited) q.delete("plan"); history.replaceState(null, "", q.toString() ? `?${q}` : location.pathname); }
 }
 // ── preflight: the setup as plain numbers, checked by js/preflight.js (the same checks the signed reports use) ──
 const coins = (b) => String(Number((BigInt(b || 0n) * 1000000n) / E) / 1e6);
@@ -571,11 +655,12 @@ document.getElementById("pf-dl").addEventListener("click", async () => {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 
-{ const q = new URLSearchParams(location.search); for (const k of ["name", "symbol", "uri"]) if (q.get(k)) $(k).value = q.get(k).slice(0, k === "uri" ? 200 : 32); if (q.get("uri")) form.querySelector("details")?.setAttribute("open", ""); }
+{ const q = new URLSearchParams(location.search); { const dp = Number(q.get("drop")); if (dp > 0 && dp <= 10) { $("dropPct").value = dp; adv.open = true; } } for (const k of ["name", "symbol", "uri"]) if (q.get(k)) $(k).value = q.get(k).slice(0, k === "uri" ? 200 : 32); if (q.get("uri")) form.querySelector("details")?.setAttribute("open", ""); }
 form.addEventListener("input", paint); form.addEventListener("change", paint);
 // the style to start from: one named in the link, else Advanced open on rules named in the link, else Fair launch
-{ const s0 = new URLSearchParams(location.search).get("style");
-  if (STYLES.some((x) => x.key === s0)) applyStyle(s0);
+{ const s0 = new URLSearchParams(location.search).get("style"), lp = latcherPlan();
+  if (lp) { fromLatcher = true; planBy = lp.by; applySet(lp, null); }
+  else if (STYLES.some((x) => x.key === s0)) applyStyle(s0);
   else if (pre.size) { adv.open = true; for (const b of form.querySelectorAll('input[name="mod"]')) b.checked = false; }
   else applyStyle("fair"); }
 paint();
@@ -599,6 +684,15 @@ if (!live()) {
     if (info.v4) { document.getElementById("v4-sec").hidden = false; document.getElementById("sh-v4-row").hidden = false; }
     if (info.v5) {
       document.getElementById("pqc-box").hidden = false;
+      // a profile key from 12 fresh words, made here; only its public key goes into the form
+      document.getElementById("pqc-make").addEventListener("click", async () => {
+        if ($("pqcKey").value.trim() && !confirm("Replace the key already in the box with a new one?")) return;
+        const words = newWords(), k = await keyFromWords(words);
+        document.getElementById("pqc-words").textContent = words.split(" ").map((w, i) => `${i + 1}. ${w}`).join("   ");
+        document.getElementById("pqc-words-box").hidden = false;
+        $("pqcKey").value = k.publicB64;
+        form.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       document.getElementById("mig-box").hidden = false;
       form.addEventListener("input", (e) => { if (e.target.name === "migFrom") checkMig(); });
       wallet.on?.(() => { migState.addr = null; checkMig(); });

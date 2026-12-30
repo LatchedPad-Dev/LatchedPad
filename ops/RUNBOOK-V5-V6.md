@@ -213,7 +213,7 @@ v6 is built and rehearsed but not reviewed by anyone but its author. These come 
 | Vault v2 and v6: a separate review | done: reviews 24, 24a and 24b (the recheck, 2026-12-08), every finding fixed in 9941057 |
 | Hub v2: author review (audits/26) | done 2026-12-09 (b951c0c) |
 | Hub v2: a separate review (audits/27) | done 2026-12-09: 3 medium, 4 low and 9 notes, every one fixed or answered in 8ca7307, the PoCs kept as tests |
-| Vault v2: symbolic proofs of I1 to I6 (PLAN-V5-V6.md 3.1) | not started. The operator may decide to ship on the reviews alone |
+| Vault v2: symbolic proofs of I1 to I6 (PLAN-V5-V6.md 3.1) | done 2026-12-24 (pq/proofs/README.md): 182 proofs pass on the bytecode live on Elysium, 30 of 30 planted bugs caught, no bug found |
 | Site and LatchScan for v6 | built 2026-12-08: launch and coin pages, `ops/apply-v6.sh`, LatchScan's v6 pad and vault v2 pages and feeds, `g11-scan-v6.sh` |
 | Announce LATCH's move to holders, with the window, well before it opens | The operator's timing |
 | Fork rehearsal of Parts 1 and 3 | passed 2026-12-08, and again 2026-12-09 with Hub v2 (below) |

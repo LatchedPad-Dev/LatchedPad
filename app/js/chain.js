@@ -1,16 +1,20 @@
 // Everything that touches Elysium: wallet, launch, trading, reading coins.
-import { createPublicClient, createWalletClient, http, custom, parseEther, formatEther, formatUnits, getAddress, decodeEventLog, BaseError, ContractFunctionRevertedError, UserRejectedRequestError, toHex, zeroAddress } from "viem";
+import { createPublicClient, createWalletClient, http, fallback, custom, parseEther, formatEther, formatUnits, getAddress, decodeEventLog, BaseError, ContractFunctionRevertedError, UserRejectedRequestError, toHex, zeroAddress } from "viem";
 import { PAD_ABI, TOKEN_ABI, SNOW_PAD_ABI, PAIR_PAD_ABI, PAIR_TOKEN_ABI } from "./abi.js";
 import { V3_PAD_ABI, V3_ZAP_ABI, V3_TOKEN_ABI, RULE_NAMES } from "./v3-abi.js";
 import { V4_PAD_ABI, V4_TOKEN_ABI, V4_DROP_ABI } from "./v4-abi.js";
 import { V5_PAD_ABI, V5_DROP_ABI } from "./v5-abi.js";
 import { V6_PAD_ABI, V6_DROP_ABI, V6_TOKEN_ABI, V6_ZAP_ABI, VAULT2_FACTORY_ABI } from "./v6-abi.js";
-import { CHAIN, PAD_ADDRESS, FROM_BLOCK, IMPL, EXPECT, TEST, SNOW_PAD, PAIR_PAD, V3_PAD, V3_ZAP, V3_EARLIER, V4_PAD, V4_ZAP, V4_DROP, V4_BLOCK, V5_PAD, V5_ZAP, V5_DROP, V5_BLOCK, V6_PAD, V6_ZAP, V6_DROP, V6_BLOCK, WHYPE_ADDR, LATCH_ADDR } from "./config.js";
+import { CHAIN, PAD_ADDRESS, FROM_BLOCK, IMPL, EXPECT, TEST, SNOW_PAD, PAIR_PAD, V3_PAD, V3_ZAP, V3_EARLIER, V4_PAD, V4_ZAP, V4_DROP, V4_BLOCK, V5_PAD, V5_ZAP, V5_DROP, V5_BLOCK, V6_PAD, V6_ZAP, V6_DROP, V6_BLOCK, WHYPE_ADDR, LATCH_ADDR, RPC, PUBLIC_RPC, ADD_RPC } from "./config.js";
 
 export { parseEther, formatEther, formatUnits, getAddress, zeroAddress };
 // Elysium's public RPC rate-limits JSON-RPC batches, so parallel reads are folded into one Multicall3
 // eth_call instead, with retries for a busy moment.
-export const pub = createPublicClient({ chain: CHAIN, batch: { multicall: { wait: 16 } }, transport: http(CHAIN.rpcUrls.default.http[0], { retryCount: 4, retryDelay: 400 }) });
+// Latch's /rpc route falls back to the public RPC if it can't answer, so the site keeps working (PLAN-PRIVACY P1)
+export const transport = RPC.kind === "latch"
+  ? fallback([http(RPC.url, { retryCount: 2, retryDelay: 400 }), http(PUBLIC_RPC, { retryCount: 4, retryDelay: 400 })])
+  : http(CHAIN.rpcUrls.default.http[0], { retryCount: 4, retryDelay: 400 });
+export const pub = createPublicClient({ chain: CHAIN, batch: { multicall: { wait: 16 } }, transport });
 export const FLAGS = { MAX_TX: 1, WALLET_CAP: 2, OPEN_AT: 4, HOURS: 8, WEEKDAYS: 16, LOCKUP: 32, LOTS: 64 };
 export const RULES = [
   { flag: 1, key: "max", name: "Max per transfer", short: "max" },
@@ -193,7 +197,7 @@ async function ensureChain() {
   try { await p.request({ method: "wallet_switchEthereumChain", params: [{ chainId: want }] }); }
   catch (e) {
     if (e?.code !== 4902 && !/unrecognized|not added|unknown chain/i.test(e?.message || "")) throw e;
-    await p.request({ method: "wallet_addEthereumChain", params: [{ chainId: want, chainName: CHAIN.name, nativeCurrency: CHAIN.nativeCurrency, rpcUrls: CHAIN.rpcUrls.default.http, blockExplorerUrls: [CHAIN.blockExplorers.default.url] }] });
+    await p.request({ method: "wallet_addEthereumChain", params: [{ chainId: want, chainName: CHAIN.name, nativeCurrency: CHAIN.nativeCurrency, rpcUrls: [ADD_RPC], blockExplorerUrls: [CHAIN.blockExplorers.default.url] }] });
   }
 }
 async function writer() {

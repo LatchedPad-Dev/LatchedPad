@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rob this vault · Latch</title>
+<meta name="description" content="You get a Latch vault's trading key and 100 HYPE to go for. Every attempt runs on the vault contracts live on Elysium, in simulation, and the contract answers.">
+<meta property="og:title" content="Rob this vault">
+<meta property="og:description" content="You get the vault's trading key. There are 100 HYPE inside. Every attempt runs on the live contracts, in simulation.">
+<meta property="og:image" content="https://latchedpad.com/meta/rob.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<meta name="twitter:image" content="https://latchedpad.com/meta/rob.jpg">
+<link rel="stylesheet" href="dist/fonts.css">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/rob.css">
+<script type="module" src="dist/rob.js"></script>
+</head>
+<body>
+<main>
+  <div class="rb">
+    <div class="rb-head">
+      <p class="k">A simulation on the live contracts</p>
+      <h1>Rob this <em>vault.</em></h1>
+      <p class="rb-lede">There are 100 HYPE inside a Latch vault, and you have stolen a key to it. Each attempt runs on the contracts live on Elysium, and the contract gives the answer. No wallet needed, and no real money moves.</p>
+    </div>
+
+    <div class="rb-stage" id="stage">
+      <div class="rb-count">
+        <div><small>In the vault</small><b id="in">100.00</b></div>
+        <div class="r"><small>You took</small><b id="out">0.00</b></div>
+      </div>
+      <div class="rb-plate" id="plate"><svg id="nums" aria-hidden="true"></svg></div>
+      <div class="rb-say" id="say" role="status" aria-live="polite"><p class="v" id="v">Making the vault's keys</p><p class="w" id="w">About 2.2 million hashes, in this browser. It takes a few seconds.</p></div>
+    </div>
+
+    <div class="rb-play">
+      <div class="rb-keys" id="keys" role="group" aria-label="What you have stolen"></div>
+      <p class="rb-note" id="note"></p>
+      <ol class="rb-moves" id="moves"></ol>
+      <div class="rb-foot"><button type="button" class="btn ghost" id="again">New vault</button><button type="button" class="btn" id="share" hidden>Copy my result</button><a class="btn ghost" id="post" target="_blank" rel="noopener" hidden>Post it on X</a></div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <section class="panel"><h2>What the contract said</h2>
+      <p class="sub" id="log-sub">Each attempt is listed here with the function it called and the contract's own reply.</p>
+      <ol class="rb-log" id="log"></ol>
+    </section>
+    <section class="panel rb-how"><h2>What each key can do</h2>
+      <div class="rb-three">
+        <div><h3>The trading key</h3><p>Kept in a browser so trades are quick. It can buy, sell and swap, and what it buys stays in the vault. The owner sets how much HYPE it may spend a day (1 here) and what share of each coin it may sell a day (10% here). A thief can still make it buy a coin of their own, so a day's limit is what it can lose in a day.</p></div>
+        <div><h3>The owner's wallet</h3><p>An ordinary wallet that can ask the vault for anything except a key change, and then has to wait: 72 hours here. A watcher with a one-time code can freeze the vault in that time. A vault can also be LOCKED, with no owner wallet at all.</p></div>
+        <div><h3>The 24 words</h3><p>They make the offline key, which can do everything at once. It signs with SHA-256 hashes, and Shor's algorithm, the quantum attack on ordinary wallet keys, doesn't apply to those. The words belong on paper, used on a device that is offline.</p></div>
+      </div>
+    </section>
+    <section class="panel rb-how"><h2>How this works</h2>
+      <p>The page makes two fresh keys and asks an Elysium node to simulate a series of calls from one real block: Latch's vault factory makes the vault, 100 HYPE goes in, the offline key gives the trading key its limits, and then your attempts follow in order. The vault, the factory, the signature checks and the launcher are the code live on Elysium. The simulation supplies the actors' starting HYPE and moves the clock. The node forgets all of it afterwards. The Elysium RPC sees your IP address and the simulated calls, as it does for any page that reads the chain.</p>
+      <p>The keys here have 1,024 signatures each so they are ready in seconds. The wallet uses the larger kind, with 1,048,576.</p>
+      <p>This shows what a stolen key can do under the vault's rules. It can't show that the code has no mistakes. The vault has had internal reviews, and its main rules have been formally proven under stated assumptions. The proofs don't cover the signature method, other contracts or trade prices. If you find something it should have refused, <a href="https://x.com/latchedpad" target="_blank" rel="noopener">tell us</a>.</p>
+      <p class="rb-addr">Factory <code id="a-f"></code><br>Vault code <code id="a-i"></code></p>
+    </section>
+  </div>
+</main>
+</body>
+</html>

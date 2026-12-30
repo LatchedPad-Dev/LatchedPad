@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Wallet · Latch</title>
+<meta name="description" content="The Latch wallet: what your Latch vault holds and what it is doing. It never asks for your 24 words.">
+<meta property="og:title" content="The Latch wallet">
+<meta property="og:description" content="What your Latch vault holds and what it is doing: holdings, activity, trading with a hot key, and signing by QR code with your 24 words on another device.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="stylesheet" href="dist/fonts.css">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/scan.css">
+<script type="module" src="dist/wallet.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k">Latch · Wallet</p>
+    <h1 style="margin:0">Your <em>vault</em>.</h1>
+    <p style="margin-top:12px;max-width:46em">What your Latch vault holds and what it is doing, in one place. The wallet never asks for your 24 words. Trading runs on a hot key kept in this browser, which the vault limits to buying and selling within a daily amount. Sending, exits and key changes are signed on the device that holds your 24 words and passed back and forth by QR code.</p>
+    <p style="margin-top:10px"><a href="rob.html">Try to rob a vault</a> to see what each key can do in the wrong hands.</p>
+  </div>
+
+  <div class="wrap">
+    <section class="panel" id="wk-gate" hidden><h2>Locked</h2>
+      <p class="sub">This browser's wallet is locked with a passphrase. Your vault list, hot keys and gas accounts are encrypted until you open it.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><label class="field" style="flex:1 1 16em;margin:0"><span>Passphrase</span><input type="password" id="wk-pass" autocomplete="current-password"></label>
+      <button type="button" class="btn" id="wk-open" style="align-self:flex-end">Unlock</button></div>
+      <p class="sub" id="wk-gmsg" style="margin:8px 0 0"></p>
+      <details style="margin-top:12px"><summary>Forgot the passphrase?</summary>
+        <p class="sub" style="margin:8px 0">It can't be recovered. You can forget this browser's wallet and start again: the vaults still answer to their 24 words, and a new hot key needs one 24-word signature. HYPE left in this browser's gas accounts is lost with them.</p>
+        <button type="button" class="btn ghost" data-forget>Forget this browser's wallet</button></details>
+    </section>
+    <section class="panel" id="wl-panel"><h2>Your vaults</h2>
+      <p class="sub">Saved in this browser only. A vault's address is public, so saving it here gives nothing away.</p>
+      <ul class="rulelist" id="wl-list"></ul>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px">
+        <label class="field" style="flex:1 1 14em;min-width:0;margin:0"><span>A vault address</span><input type="text" id="wl-addr" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+        <button type="button" class="btn" id="wl-add" style="align-self:flex-end">Add vault</button>
+        <button type="button" class="btn ghost" id="wl-mine" style="align-self:flex-end">Find vaults my wallet guards</button>
+      </div>
+      <p class="sub" id="wl-none" style="margin-top:14px">No vault yet? The vault signer works out a new vault's address and policy from your 24 words, and the factory makes it.</p>
+    </section>
+    <section class="panel" id="wm" hidden><h2>Move in</h2>
+      <p class="sub">Make a vault and move HYPE and coins into it from an ordinary wallet (Rabby, MetaMask), in one transaction after an approval per coin. The vault comes from the vault signer v2 on the device with your 24 words; this page never sees the words.</p>
+      <h3 class="k" style="margin:16px 0 6px">1 · The vault</h3>
+      <p class="sub" style="margin:0">In the <a href="latch-vault-signer-v2.html" download>vault signer</a> (download it, and open it on a device you trust with the words), build the key (step 2) and press <b>Show this vault to the Latch wallet</b>. Then read its code here.</p>
+      <p class="sub" style="margin:8px 0 0">Write the 24 words on paper before you move anything: nobody, Latch included, can recover them or the vault without them. Try a small amount first. The contracts have had internal reviews and no outside one.</p>
+      <p style="margin:6px 0 0;font-family:'IBM Plex Mono',monospace;font-size:11px;word-break:break-all">Signer SHA-256 <span id="wm-sha"></span></p>
+      <div style="margin-top:8px"><button type="button" class="btn ghost" id="wm-scan">Read with the camera</button> <button type="button" class="btn ghost" id="wm-stop" hidden>Stop the camera</button> <button type="button" class="btn ghost" id="wm-pastebtn">Paste its text</button></div>
+      <video id="wm-video" hidden muted playsinline style="width:100%;max-width:420px;display:block;margin-top:10px;background:#000"></video>
+      <p class="sub" id="wm-prog" hidden></p>
+      <div id="wm-pastef" hidden style="margin-top:10px"><textarea id="wm-text" rows="4" spellcheck="false" placeholder="LQ1:…" style="width:100%;font:12px 'IBM Plex Mono',monospace"></textarea><button type="button" class="btn ghost" id="wm-read">Read it</button></div>
+      <div id="wm-vault" hidden class="panel" style="margin:12px 0 0"><p id="wm-vt" style="margin:0;word-break:break-word"></p></div>
+      <div id="wm-warn" hidden style="margin:10px 0 0;padding:10px 12px;border:1px solid #b4442c"><p id="wm-wt" style="margin:0 0 8px;color:#b4442c"></p><label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="wm-ok"> <span id="wm-okt"></span></label></div>
+      <div id="wm-from" hidden>
+        <h3 class="k" style="margin:18px 0 6px">2 · From your wallet</h3>
+        <button type="button" class="btn ghost" id="wm-connect">Connect a wallet</button>
+        <p class="sub" id="wm-acct" style="margin:8px 0 0"></p>
+        <div id="wm-what" hidden>
+          <label class="field" style="margin-top:10px"><span>HYPE to move</span><input type="text" id="wm-hype" inputmode="decimal" placeholder="0" autocomplete="off"></label>
+          <p class="sub" id="wm-hhave" style="margin:6px 0 0"></p>
+          <p class="sub" style="margin:12px 0 4px">Coins to move: tick each one to move, and check its amount</p>
+          <div class="sc-scroll"><table class="trades"><tbody id="wm-coins"></tbody></table></div>
+          <div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><label class="field" style="flex:1 1 14em;margin:0"><span>Another coin's address</span><input type="text" id="wm-other" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label><button type="button" class="btn ghost" id="wm-add" style="align-self:flex-end">Add</button></div>
+          <p class="sub" style="margin:10px 0 0">Hub locks stay with the wallet: withdraw them when they end, then move in. A coin whose rules refuse the transfer stops the move before anything is signed.</p>
+          <p class="sub" id="wm-public" style="margin:12px 0 0"></p>
+          <button type="button" class="btn wide" id="wm-go" style="margin-top:10px">Move in</button>
+        </div>
+      </div>
+      <p class="sub" id="wm-msg" style="margin-top:10px"></p>
+    </section>
+    <section class="panel" id="wp"><h2>What is private</h2>
+      <p class="sub">What stays with you, what Latch's server and the RPC see, and what the chain shows to everyone.</p>
+      <ul id="wp-list" style="margin:12px 0 0;padding-left:1.2em;line-height:1.6;display:grid;gap:8px"></ul>
+      <details style="margin-top:12px"><summary>Read the chain from your own RPC</summary>
+        <p class="sub" style="margin:8px 0">This page only. Kept in this browser. It must be an Elysium RPC (the page checks its chain id) at an https address, or on this computer (http://localhost or 127.0.0.1).</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><label class="field" style="flex:1 1 16em;margin:0"><span>RPC address</span><input type="text" id="wp-rpc" placeholder="https://…" autocomplete="off" spellcheck="false"></label>
+        <button type="button" class="btn ghost" id="wp-save" style="align-self:flex-end">Use it</button> <button type="button" class="btn ghost" id="wp-reset" style="align-self:flex-end">Back to the default</button></div>
+        <p class="sub" id="wp-msg" style="margin:8px 0 0"></p>
+      </details>
+    </section>
+    <section class="panel" id="wk"><h2>This browser</h2>
+      <div id="wk-none">
+        <p class="sub">Lock the wallet with a passphrase: your vault list, hot keys and gas accounts are then kept encrypted (AES-256-GCM, from the passphrase by PBKDF2 with 600,000 rounds), and the page locks itself when idle. Anyone who opens this browser without the passphrase sees nothing and can't trade. The passphrase can't be recovered.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+          <label class="field" style="flex:1 1 12em;margin:0"><span>New passphrase (10+ characters)</span><input type="password" id="wk-new" autocomplete="new-password"></label>
+          <label class="field" style="flex:1 1 12em;margin:0"><span>Again</span><input type="password" id="wk-new2" autocomplete="new-password"></label>
+          <label class="field" style="flex:0 1 8em;margin:0"><span>Lock after (minutes idle)</span><input type="text" id="wk-idle" inputmode="numeric" value="15"></label>
+        </div>
+        <button type="button" class="btn" id="wk-set" style="margin-top:10px">Lock the wallet</button>
+      </div>
+      <div id="wk-on" hidden>
+        <p class="sub" id="wk-state"></p>
+        <button type="button" class="btn ghost" id="wk-now">Lock now</button>
+        <details style="margin-top:12px"><summary>Change the passphrase, or take the lock off</summary>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">
+            <label class="field" style="flex:1 1 12em;margin:0"><span>Current passphrase</span><input type="password" id="wk-cur" autocomplete="current-password"></label>
+            <label class="field" style="flex:1 1 12em;margin:0"><span>New passphrase</span><input type="password" id="wk-chg" autocomplete="new-password"></label>
+            <label class="field" style="flex:1 1 12em;margin:0"><span>Again</span><input type="password" id="wk-chg2" autocomplete="new-password"></label>
+          </div>
+          <button type="button" class="btn ghost" id="wk-change" style="margin-top:10px">Change it</button> <button type="button" class="btn ghost" id="wk-remove" style="margin-top:10px">Take the lock off</button>
+        </details>
+      </div>
+      <details style="margin-top:14px"><summary>Forget this browser's wallet</summary>
+        <p class="sub" style="margin:8px 0">Deletes everything the wallet keeps here: the vault list, hot keys, gas accounts, your own RPC and the lock. The vaults themselves aren't touched; they answer to their 24 words. Send any HYPE out of the gas accounts first.</p>
+        <button type="button" class="btn ghost" data-forget>Forget this browser's wallet</button></details>
+      <div id="wk-forgetf" hidden style="margin-top:10px;padding:10px 12px;border:1px solid #b4442c">
+        <p id="wk-ft" style="margin:0 0 8px;color:#b4442c"></p>
+        <label class="field" style="margin:0"><span>Type FORGET to confirm</span><input type="text" id="wk-fword" autocomplete="off"></label>
+        <button type="button" class="btn" id="wk-fgo" style="margin-top:8px">Forget it all</button>
+      </div>
+      <p class="sub" id="wk-msg" style="margin:8px 0 0"></p>
+    </section>
+  </div>
+
+  <div id="wv" hidden>
+    <div class="wrap ptitle" style="padding-top:8px">
+      <h2 id="wv-title" class="font-serif" style="margin:0;font-size:2.6rem">Vault</h2>
+      <p class="sc-addr" style="word-break:break-all"><span id="wv-addr"></span> <button type="button" class="btn ghost" id="wv-copy" style="padding:2px 10px;font-size:12px">Copy</button> <button type="button" class="btn" id="wv-save" hidden style="padding:2px 10px;font-size:12px">Save to your vaults</button></p>
+      <p id="wv-sum" style="margin-top:12px;max-width:52em"></p>
+      <div class="panel" id="wv-alert" hidden style="border-color:#b4442c;margin-top:14px"></div>
+      <div class="stats"><div><small>HYPE</small><b id="wv-hype">—</b></div><div><small>Latch coins</small><b id="wv-val">—</b></div><div><small>Signatures left</small><b id="wv-leaves">—</b></div><div><small>Hot key</small><b id="wv-hot">—</b></div></div>
+    </div>
+    <div class="wrap grid2">
+      <div>
+        <section class="panel" id="wt" hidden><h2>Trade</h2>
+          <p class="sub" id="wt-sum">Reading the vault…</p>
+          <div id="wt-setup" hidden>
+            <p id="wt-setup-t"></p>
+            <button type="button" class="btn" id="wt-make">Make a hot key in this browser</button>
+            <div id="wt-pk" hidden style="margin-top:14px">
+              <p class="sub">Open the vault signer v2 on the device that holds your 24 words, choose <b>Set the hot key</b>, and enter these three values with the daily limits you want. Until that runs, the vault refuses this key.</p>
+              <pre id="wt-pkv" style="font:12px/1.6 'IBM Plex Mono',monospace;white-space:pre-wrap;word-break:break-all;border:1px solid currentColor;padding:10px;margin:8px 0"></pre>
+              <button type="button" class="btn ghost" id="wt-pkcopy">Copy the three values</button>
+            </div>
+          </div>
+          <div id="wt-flight" hidden class="panel" style="border-color:#b4442c;margin:12px 0"></div>
+          <div id="wt-form" hidden>
+            <div class="tabs2" role="tablist"><button type="button" role="tab" aria-selected="true" data-side="buy">Buy</button><button type="button" role="tab" aria-selected="false" data-side="sell">Sell</button></div>
+            <label class="field"><span>Coin</span><select id="wt-coin"></select></label>
+            <label class="field" id="wt-other-f" hidden style="margin-top:10px"><span>Coin address</span><input type="text" id="wt-other" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+            <label class="field" style="margin-top:10px"><span id="wt-amt-l">HYPE to spend</span><input type="text" id="wt-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"></label>
+            <p class="sub" id="wt-have" style="margin:6px 0 0"></p>
+            <label class="field" style="margin-top:10px"><span>Price can move by</span><select id="wt-slip"><option value="100">1%</option><option value="200" selected>2%</option><option value="500">5%</option></select></label>
+            <p id="wt-quote" style="margin:12px 0"></p>
+            <button type="button" class="btn wide" id="wt-go" disabled>Buy</button>
+            <p class="sub" id="wt-msg" style="margin-top:10px"></p>
+          </div>
+          <details id="wt-key" hidden style="margin-top:14px"><summary class="sub" style="cursor:pointer">This browser's hot key</summary>
+            <p class="sub" style="margin-top:8px">It lives only in this browser and is never exported: a copy on another device could reuse a one-time signature. If you clear this site's data, make a new one and set it on the vault.</p>
+            <pre id="wt-keyv" style="font:12px/1.6 'IBM Plex Mono',monospace;white-space:pre-wrap;word-break:break-all;border:1px solid currentColor;padding:10px;margin:8px 0"></pre>
+            <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" id="wt-sure"> I understand the old key keeps working on the vault until the vault signer clears it or sets the new one.</label>
+            <button type="button" class="btn ghost" id="wt-replace" style="margin-top:10px">Replace this key</button>
+          </details>
+        </section>
+        <section class="panel" id="wc" hidden><h2>Sign with your 24 words</h2>
+          <p class="sub">Sends, exits and key changes. This page makes a code for the action; the vault signer v2, on the device that holds your 24 words, reads it, shows what it does and signs; this page reads the signature back and sends it from the gas account. The 24 words never come near this page.</p>
+          <div id="wc-form">
+            <label class="field"><span>Action</span><select id="wc-act">
+              <option value="hype">Send HYPE</option>
+              <option value="coin">Send a coin</option>
+              <option value="exit">Exit: send everything to one address</option>
+              <option value="sethot">Let this browser's hot key trade</option>
+              <option value="clearhot">Clear the hot key</option>
+              <option value="veto">Veto every queued request and lock the vault</option>
+              <option value="unfreeze">Unfreeze the vault</option>
+              <option value="rotate">Change the signing key</option>
+            </select></label>
+            <div id="wc-f-to"><label class="field" style="margin-top:10px"><span>To</span><input type="text" id="wc-to" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label></div>
+            <div id="wc-f-coin" hidden><label class="field" style="margin-top:10px"><span>Coin</span><select id="wc-coin"></select></label>
+              <label class="field" id="wc-coin-other-f" hidden style="margin-top:10px"><span>Coin address</span><input type="text" id="wc-coin-other" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label></div>
+            <div id="wc-f-amt"><label class="field" style="margin-top:10px"><span id="wc-amt-l">HYPE to send</span><input type="text" id="wc-amt" inputmode="decimal" placeholder="0.0" autocomplete="off"></label><p class="sub" id="wc-have" style="margin:6px 0 0"></p></div>
+            <div id="wc-f-exit" hidden><label class="field" style="margin-top:10px"><span>Coins to send (addresses, one per line)</span><textarea id="wc-tokens" rows="3" spellcheck="false"></textarea></label>
+              <label class="field" style="margin-top:10px"><span>Lock ids (optional)</span><input type="text" id="wc-locks" autocomplete="off" spellcheck="false"></label>
+              <p class="sub" style="margin:6px 0 0">All free HYPE goes too. A coin only vaults can hold refuses to go to an ordinary address, and one refusal stops the whole exit: leave such coins out unless the address is a vault.</p></div>
+            <div id="wc-f-hot" hidden><p class="sub" id="wc-hot-t" style="margin:10px 0 0"></p>
+              <label class="field" style="margin-top:10px"><span>HYPE it may spend a day</span><input type="text" id="wc-daily" inputmode="decimal" value="1" autocomplete="off"></label>
+              <label class="field" style="margin-top:10px"><span>Share of each coin it may sell a day (%)</span><input type="text" id="wc-share" inputmode="decimal" value="20" autocomplete="off"></label></div>
+            <div id="wc-f-rot" hidden><label class="field" style="margin-top:10px"><span>New key: vault number on your 24 words</span><input type="number" id="wc-rot" min="0" value="1"></label>
+              <p class="sub" style="margin:6px 0 0">The change waits at least 7 days, and your 24 words can veto it until then. Afterwards, sign with that vault number's key: in the signer, enter it under Signing key.</p></div>
+            <p class="sub" id="wc-what" style="margin:12px 0 0"></p>
+            <button type="button" class="btn wide" id="wc-make" style="margin-top:12px">Make the code</button>
+          </div>
+          <div id="wc-req" hidden style="margin-top:14px">
+            <p class="sub">On the device with your 24 words, open the vault signer v2, build the key for this vault, and in step 4 scan this code (or paste its text). The code changes by itself when it has several parts; the signer collects them.</p>
+            <div id="wc-code" style="max-width:356px;margin:10px auto;background:#fff;padding:8px"></div>
+            <button type="button" class="btn ghost" id="wc-copy">Copy as text</button>
+          </div>
+          <div id="wc-back" hidden style="margin-top:16px;border-top:1px solid currentColor;padding-top:12px">
+            <p class="sub">When the signer shows its signature as a code, read it here.</p>
+            <button type="button" class="btn ghost" id="wc-scan">Read with the camera</button> <button type="button" class="btn ghost" id="wc-stop" hidden>Stop the camera</button> <button type="button" class="btn ghost" id="wc-pastebtn">Paste its text</button>
+            <video id="wc-video" hidden muted playsinline style="width:100%;max-width:420px;display:block;margin-top:10px;background:#000"></video>
+            <p class="sub" id="wc-prog" hidden></p>
+            <div id="wc-pastef" hidden style="margin-top:10px"><textarea id="wc-text" rows="4" spellcheck="false" placeholder="LQ1:…" style="width:100%;font:12px 'IBM Plex Mono',monospace"></textarea><button type="button" class="btn ghost" id="wc-read">Read it</button></div>
+          </div>
+          <div id="wc-got" hidden class="panel" style="margin:14px 0 0"><p id="wc-got-t" style="margin:0"></p><button type="button" class="btn wide" id="wc-send" style="margin-top:12px">Send it</button></div>
+          <p class="sub" id="wc-msg" style="margin-top:10px"></p>
+          <details style="margin-top:14px"><summary class="sub" style="cursor:pointer">Freeze with a watcher's code</summary>
+            <p class="sub">A freeze code stops the owner wallet and the hot key and voids every queued request until your 24 words unfreeze the vault. It cannot move funds. Each code works once and pays its bounty to the watcher it was made for.</p>
+            <label class="field" style="margin-top:10px"><span>Freeze code</span><input type="text" id="wc-fcode" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+            <label class="field" style="margin-top:10px"><span>Watcher address it was made for</span><input type="text" id="wc-fpayee" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+            <button type="button" class="btn ghost" id="wc-freeze" style="margin-top:10px">Freeze the vault</button>
+          </details>
+        </section>
+        <section class="panel"><h2>Holdings</h2><div class="sc-scroll"><table class="trades"><thead><tr><th>Coin</th><th class="r">Balance</th><th class="r">Value</th></tr></thead><tbody id="wv-hold"><tr><td colspan="3" class="empty">Reading…</td></tr></tbody></table></div></section>
+        <section class="panel"><h2>Waiting to run</h2><p class="sub">Requests queued on this vault. If you did not ask for one, veto it with your 24 words, or freeze the vault, before it can run.</p>
+          <div class="sc-scroll"><table class="trades"><thead><tr><th>#</th><th>What</th><th class="r">Runs</th><th class="r"></th></tr></thead><tbody id="wv-pend"></tbody></table></div></section>
+        <section class="panel"><h2>Activity</h2><div class="sc-scroll"><table class="trades"><tbody id="wv-ev"></tbody></table></div>
+          <p class="sub" style="margin-top:12px"><a id="wv-scan" href="scan">Full history on LatchScan</a></p></section>
+      </div>
+      <aside>
+        <section class="panel" id="wg" hidden><h2>Gas account</h2>
+          <p class="sub">Sending the hot key's trades costs gas, which this small account pays. Each vault has its own, so trades from two vaults don't share a payer on chain (fund each from a different place to keep them apart). It is an ordinary key made in this browser; the vault never trusts it, so it can only lose the HYPE you put in it. A trade uses about <span id="wg-cost">0.0002</span> HYPE of gas at the moment.</p>
+          <div id="wg-none"><button type="button" class="btn wide" id="wg-make">Make a gas account</button></div>
+          <div id="wg-have" hidden>
+            <div id="wg-qr" style="max-width:160px;margin:6px auto 10px;background:#f4ecde;padding:8px;border:1px solid currentColor"></div>
+            <p class="sc-addr" id="wg-addr" style="word-break:break-all;text-align:center"></p>
+            <p style="text-align:center;margin:6px 0 0">Balance: <b id="wg-bal">—</b> HYPE</p>
+            <button type="button" class="btn ghost wide" id="wg-top" style="margin-top:10px">Top it up from the vault</button>
+            <p class="sub" style="margin:6px 0 0">Fills in a HYPE send from the vault to this account for your 24 words to sign. The gas account already sends the vault's trades, so paying it from the vault links nothing new; paying it from another wallet links that wallet to the vault.</p>
+            <details style="margin-top:12px"><summary class="sub" style="cursor:pointer">Take the gas money out</summary>
+              <label class="field" style="margin-top:8px"><span>Send it all to</span><input type="text" id="wg-to" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+              <button type="button" class="btn ghost wide" id="wg-out" style="margin-top:8px">Send</button></details>
+          </div></section>
+        <section class="panel"><h2>Receive</h2><p class="sub">Send HYPE and Elysium tokens to this address, on Elysium only.</p>
+          <div id="wv-qr" style="max-width:220px;margin:6px auto 12px;background:#f4ecde;padding:10px;border:1px solid currentColor"></div>
+          <p class="sc-addr" id="wv-raddr" style="word-break:break-all;text-align:center"></p></section>
+        <section class="panel"><h2>Sign</h2><p class="sub">Save the vault signer v2 to the device that holds your 24 words and open it there, offline. Check each file's SHA-256 against the one shown before you trust it.</p>
+          <div id="wv-sign"></div></section>
+        <section class="panel"><h2>Alerts</h2><p class="sub">An Atom feed of everything this vault does. Add it to any feed reader to hear about a queued request in time to veto it.</p>
+          <label class="field"><span>Feed address</span><input type="text" id="wv-feed" readonly></label>
+          <button type="button" class="btn ghost wide" id="wv-fcopy" style="margin-top:10px">Copy feed address</button></section>
+        <section class="panel"><h2>Coming next</h2><ol style="margin:6px 0 0;padding-left:1.2em;line-height:1.6">
+          <li>Moving in from an ordinary wallet in one step</li>
+          <li>Latch pages using your vault in place of MetaMask</li></ol></section>
+      </aside>
+    </div>
+  </div>
+</main>
+</body>
+</html>

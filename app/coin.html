@@ -4,35 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coin · Latch</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/fonts.css">
 <link rel="stylesheet" href="dist/latch.css">
 <link rel="stylesheet" href="css/paper.css">
 <script type="module" src="dist/coin.js"></script>
 </head>
 <body>
 <main>
-  <div class="wrap ptitle">
-    <div class="coin-h"><div class="coin-av" id="av">·</div><div><p class="k" id="kick">Latch coin · Elysium</p><h1 id="title" style="margin:0">Reading Elysium…</h1></div></div>
-    <p id="sub" style="margin-top:12px"></p>
-    <div class="stats" id="stats" hidden>
-      <div><small>Price</small><b id="st-price">—</b></div><div><small>Market cap</small><b id="st-mcap">—</b></div><div><small>Curve sold</small><b id="st-sold">—</b></div><div><small>Trades</small><b id="st-trades">—</b></div>
+  <div class="coin-top"><div class="wrap coin-in">
+    <div class="coin-av" id="av"></div>
+    <div class="coin-t">
+      <p class="k" id="kick">Latch coin · Elysium</p><h1 id="title">Reading Elysium…</h1>
+      <p id="sub"></p>
+      <div class="stats" id="stats" hidden>
+        <div><small>Price</small><b id="st-price">—</b></div><div><small>Market cap</small><b id="st-mcap">—</b></div><div><small>Curve sold</small><b id="st-sold">—</b></div><div><small>Trades</small><b id="st-trades">—</b></div>
+      </div>
     </div>
-  </div>
+    <section class="buybox" id="trade" hidden>
+      <div class="tabs2" role="tablist"><button type="button" role="tab" aria-selected="true" data-side="buy">Buy</button><button type="button" role="tab" aria-selected="false" data-side="sell">Sell</button></div>
+      <div class="paywith" id="paywith" hidden><span>Pay with</span><button type="button" data-pay="hype" aria-pressed="true">HYPE</button><button type="button" data-pay="pair" aria-pressed="false" id="pay-pair">LATCH</button></div>
+      <label class="amount"><span class="sr">Amount</span><input type="text" id="amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="unit">HYPE</span></label>
+      <div class="quote" id="quote"></div>
+      <div class="verdict" id="verdict" hidden></div>
+      <button class="btn wide" type="button" id="go">Buy</button>
+      <p class="hint" id="bal">Connect a wallet to trade.</p>
+    </section>
+  </div></div>
   <div class="wrap grid2" id="body" hidden>
     <div>
+      <section class="panel" id="rules-p"><h2>Rules</h2><p class="sub">Written into this coin's contract at launch. Checked inside every transfer.</p><ul class="rulelist parts" id="rules"></ul></section>
       <section class="panel" id="chart" hidden>
         <h2>Chart</h2><p class="sub" id="chart-sub">Price on the coin's Latch curve, from every trade on Elysium.</p>
         <div id="chart-frame" style="position:relative;width:100%;min-height:120px;border:1px solid var(--line-2);padding:14px 14px 10px"></div>
-      </section>
-      <section class="panel" id="trade">
-        <div class="tabs2" role="tablist"><button type="button" role="tab" aria-selected="true" data-side="buy">Buy</button><button type="button" role="tab" aria-selected="false" data-side="sell">Sell</button></div>
-        <div class="paywith" id="paywith" hidden><span>Pay with</span><button type="button" data-pay="hype" aria-pressed="true">HYPE</button><button type="button" data-pay="pair" aria-pressed="false" id="pay-pair">LATCH</button></div>
-        <label class="amount"><span class="sr">Amount</span><input type="text" id="amt" inputmode="decimal" placeholder="0.0" autocomplete="off"><span id="unit">HYPE</span></label>
-        <div class="quote" id="quote"></div>
-        <div class="verdict" id="verdict" hidden></div>
-        <button class="btn wide" type="button" id="go">Buy</button>
-        <p class="hint" id="bal">Connect a wallet to trade.</p>
       </section>
       <section class="panel" id="bridge" hidden>
         <h2>Pay with HYPE from HyperEVM</h2>
@@ -42,15 +45,9 @@
         <button class="btn wide" type="button" id="br-go" style="margin-top:12px">Bridge to Elysium</button>
         <ul class="steps" id="br-steps"></ul>
       </section>
-      <section class="panel"><h2>Rules</h2><p class="sub">Written into this coin's contract at launch. Checked inside every transfer.</p><ul class="rulelist" id="rules"></ul></section>
       <section class="panel"><h2>Recent trades</h2><table class="trades"><thead><tr><th>Side</th><th>Coins</th><th id="th-unit">HYPE</th><th>Trader</th></tr></thead><tbody id="trades"></tbody></table></section>
     </div>
     <aside>
-      <section class="panel"><h2>Fees</h2><p class="sub" id="fee-sub">1% of every trade on this curve.</p>
-        <div class="split-bar"><i id="fee-me"></i><b></b></div>
-        <div class="split-l"><span>Creator <strong id="fee-me-l">—</strong></span><span id="fee-bb-n">Buyback <strong id="fee-bb-l">—</strong></span></div>
-        <div id="creator" hidden style="margin-top:18px"><p class="hint" id="owed"></p><button class="btn ghost wide" type="button" id="claim">Claim creator fees</button></div>
-      </section>
       <section class="panel" id="ltc" hidden><h2>Latcher</h2><p class="sub">This coin's AI agent. It answers from the coin's contracts, watches the coin and posts signed reports, and runs its routines from its own gas wallet. It holds none of the coin's value and never trades.</p>
         <div id="ltc-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px"></div>
         <form id="ltc-form"><label class="amount"><span class="sr">Ask the Latcher</span><input type="text" id="ltc-q" placeholder="Ask about this coin" autocomplete="off" maxlength="200"><span>Ask</span></label></form>
@@ -60,6 +57,11 @@
         <div id="ltc-gasbox" hidden style="margin-top:14px"><p class="hint" id="ltc-gas"></p>
           <label class="amount"><span class="sr">Top-up amount</span><input type="text" id="ltc-amt" inputmode="decimal" value="0.01" autocomplete="off"><span>HYPE</span></label>
           <button class="btn ghost wide" type="button" id="ltc-top" style="margin-top:8px">Top up its gas wallet</button></div>
+      </section>
+      <section class="panel"><h2>Fees</h2><p class="sub" id="fee-sub">1% of every trade on this curve.</p>
+        <div class="split-bar"><i id="fee-me"></i><b></b></div>
+        <div class="split-l"><span>Creator <strong id="fee-me-l">—</strong></span><span id="fee-bb-n">Buyback <strong id="fee-bb-l">—</strong></span></div>
+        <div id="creator" hidden style="margin-top:18px"><p class="hint" id="owed"></p><button class="btn ghost wide" type="button" id="claim">Claim creator fees</button></div>
       </section>
       <section class="panel" id="stg" hidden><h2>Stages</h2><p class="sub" id="stg-sub">Set at launch. The coin moves up a stage once its market cap has held the next mark for 10 minutes, and never back.</p>
         <ol class="rulelist" id="stg-list"></ol>
@@ -108,6 +110,7 @@
       </section>
     </aside>
   </div>
+  <section class="kin" id="kin" hidden></section>
 </main>
 </body>
 </html>

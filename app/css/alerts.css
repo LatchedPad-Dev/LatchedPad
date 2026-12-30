@@ -1,0 +1,25 @@
+.al-in{padding-top:34px;padding-bottom:40px}
+.al-in p:first-child{margin:0 0 18px;max-width:40em}
+.al-in .err{color:var(--no)}
+#wmin{display:inline-block;width:84px;padding:3px 6px;font:500 14px var(--f-mono)}
+.al-feed,.al-list,.al-found{list-style:none;margin:0;padding:0}
+.al-feed li{border-top:1px solid var(--line)} .al-feed li:first-child{border-top:0}
+.al-feed a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:13px 0;text-decoration:none}
+.al-feed a:hover b{text-decoration:underline;text-underline-offset:3px}
+.al-feed b{font-weight:500;overflow-wrap:anywhere} .al-feed time,.al-feed small{font:12.5px var(--f-mono);color:var(--fg2)}
+.al-feed small{grid-column:1/-1} .al-feed .new b::before{content:"";display:inline-block;width:7px;height:7px;background:var(--ink);margin:0 9px 2px 0}
+.al-list li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);font:13px var(--f-mono)}
+.al-list li>a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .al-list label{display:flex;align-items:center;gap:5px;color:var(--fg2);white-space:nowrap}
+.al-list input{width:74px;padding:5px 6px;font:13px var(--f-mono)} .al-list .pc{width:56px}
+.al-x{border:0;background:none;font:20px/1 var(--f-body);color:var(--fg2);cursor:pointer;padding:8px} .al-x:hover{color:var(--no)}
+.al-add{display:flex;gap:8px;margin-top:12px} .al-add input{flex:1} #w-n{flex:.75}
+.al-found button,.al-ideas button{font:13px var(--f-mono);text-align:left;border:1px solid var(--fg);background:transparent;color:var(--fg);padding:9px 11px;cursor:pointer}
+.al-found button{width:100%;margin-top:-1px;display:flex;justify-content:space-between;gap:12px} .al-found small,.al-ideas small{color:var(--fg2)}
+.al-found{margin-top:10px} .al-found button:hover,.al-ideas button:hover{background:var(--field);border-color:var(--ink)}
+.al-ideas{display:flex;flex-wrap:wrap;gap:8px}
+.al-sw{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line);cursor:pointer} .al-sw b{display:block;font-weight:500} .al-sw small{color:var(--fg2);font-size:13.5px}
+.al-rec{margin-bottom:60px;max-width:760px}
+.al-nums{display:flex;flex-wrap:wrap;gap:14px 44px;margin:4px 0 12px} .al-nums b{display:block;font:400 44px/1.1 var(--f-serif)} .al-nums span{font:12.5px var(--f-mono);color:var(--fg2)}
+@media (max-width:900px){.wrap.grid2{grid-template-columns:minmax(0,1fr);gap:10px;padding-bottom:30px}}
+@media (max-width:560px){.al-list li{flex-wrap:wrap;gap:6px 14px} .al-list li>a{flex:1 1 calc(100% - 60px)} .al-list li>label{order:2} .al-add{flex-wrap:wrap} .al-add input{flex:1 1 100%}
+  #wmin,.al-list input,input[type=text]{font-size:16px} .al-list input{width:88px}}

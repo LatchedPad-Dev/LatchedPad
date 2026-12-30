@@ -1,0 +1,16 @@
+{
+ "name": "LatchScan alerts",
+ "short_name": "Alerts",
+ "start_url": "/alerts.html",
+ "scope": "/",
+ "display": "standalone",
+ "background_color": "#F5F3EC",
+ "theme_color": "#F5F3EC",
+ "icons": [
+  {
+   "src": "meta/latched.png",
+   "sizes": "any",
+   "type": "image/png"
+  }
+ ]
+}

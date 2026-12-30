@@ -5,7 +5,9 @@
 // Env: RPC, PORT, DB, START (first block), V4 (v4 pad), V5 (v5 pad), V6 (v6 pad), PADS_EXTRA (JSON [{address,kind}]), HYPE_USD (fixed, tests),
 //      PQ_FACTORY, PQ_CANARY, PQ_START (post-quantum vaults, see vaults.mjs; off while PQ_FACTORY is unset),
 //      PQ2_FACTORY, PQ2_START (vault v2, see vaults2.mjs; off while PQ2_FACTORY is unset), HUB2 (Hub v2: its contracts
-//      are labelled in holder lists, and its locks count for their owners in holder-drop snapshots)
+//      are labelled in holder lists, and its locks count for their owners in holder-drop snapshots),
+//      SCAN_KEYS (dir with LatchScan's own signing seeds, see pqscan.mjs: drop lists and findings are served signed),
+//      SPINE (the findings service, default http://127.0.0.1:18702)
 import http from "node:http";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -21,6 +23,9 @@ import { tree } from "./abi/merkle.js";
 import { dropWallets } from "./dropwallets.mjs";
 import { initVaults } from "./vaults.mjs";
 import { initVaults2 } from "./vaults2.mjs";
+import { initCommits, initExposure, loadKeys, signDoc, checkProfileSig, PROFILE_DOMAIN, DOMAINS } from "./pqscan.mjs";
+import { initWorlds } from "./worlds.mjs";
+import { initAlerts } from "./alerts/api.mjs";
 
 const RPC = process.env.RPC || "https://rpc.elysium.kinetiq.xyz";
 const PORT = Number(process.env.PORT || 18700);
@@ -76,10 +81,13 @@ CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS profiles(token TEXT PRIMARY KEY, json TEXT, signer TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS blocks(n INTEGER PRIMARY KEY, ts INTEGER);`);
 // a profile keeps the creator's signature and the exact message signed, so anyone can check it again
-for (const col of ["sig TEXT", "msg TEXT"]) try { db.exec(`ALTER TABLE profiles ADD COLUMN ${col}`); } catch {}
+for (const col of ["sig TEXT", "msg TEXT", "pqpub TEXT", "pqsig TEXT"]) try { db.exec(`ALTER TABLE profiles ADD COLUMN ${col}`); } catch {}
 const vaults = process.env.PQ_FACTORY ? initVaults({ db, pub, factory: process.env.PQ_FACTORY, canary: process.env.PQ_CANARY || null, start: BigInt(process.env.PQ_START || 0) }) : null;
 const vaults2 = process.env.PQ2_FACTORY ? initVaults2({ db, pub, factory: process.env.PQ2_FACTORY, canary: process.env.PQ_CANARY || null, start: BigInt(process.env.PQ2_START || 0) }) : null;
 const getMeta = (k) => db.prepare("SELECT v FROM meta WHERE k=?").get(k)?.v;
+const SPINE = process.env.SPINE || "http://127.0.0.1:18702";
+const SCAN_KEYS = loadKeys(process.env.SCAN_KEYS);
+const commits = initCommits({ db, pub });
 const setMeta = (k, v) => db.prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, String(v));
 const f18 = (x) => Number(x) / 1e18;
 
@@ -230,12 +238,14 @@ async function coinSummary(c, usd) {
   const holders = db.prepare("SELECT COUNT(*) n FROM balances WHERE token=? AND balf>0 AND holder NOT IN (?,?,?)").get(c.addr, c.pad, c.pool || "", lc(DEAD)).n;
   const supply = f18(BigInt(c.supply));
   const qh = await quoteInHype(c.quote);
-  const prof = db.prepare("SELECT json FROM profiles WHERE token=?").get(c.addr);
+  const prof = db.prepare("SELECT json, pqsig FROM profiles WHERE token=?").get(c.addr);
+  const pqCommit = c.kind === "v5" || c.kind === "v6" ? (commits.cached(c) ?? (await Promise.race([commits.of(c), new Promise((r) => setTimeout(() => r(null), 1500))]).catch(() => null))) : null;
   return {
     address: getAddress(c.addr), name: c.name, symbol: c.symbol, kind: c.kind, pad: getAddress(c.pad), quote: getAddress(c.quote), quoteSymbol: c.quote === lc(WHYPE) ? "HYPE" : c.quote === lc(LATCH) ? "LATCH" : db.prepare("SELECT symbol FROM coins WHERE addr=?").get(c.quote)?.symbol || "?",
     pool: c.pool && c.pool !== lc(zeroAddress) ? getAddress(c.pool) : null, creator: getAddress(c.creator), created: c.created, uri: c.uri,
     price, priceUsd: price * qh * usd, mcap: price * supply, mcapUsd: price * supply * qh * usd, change24: open ? (price / open - 1) * 100 : 0,
-    vol24: d24.vol, vol24Usd: d24.vol * qh * usd, trades24: d24.n, holders, supply: c.supply, profile: prof ? JSON.parse(prof.json) : null,
+    vol24: d24.vol, vol24Usd: d24.vol * qh * usd, trades24: d24.n, holders, supply: c.supply, profile: prof ? { ...JSON.parse(prof.json), signedWith: prof.pqsig ? "ml-dsa-65" : "wallet" } : null,
+    pqCommit: pqCommit || null,
   };
 }
 
@@ -336,6 +346,20 @@ const isAddr = (a) => /^0x[0-9a-fA-F]{40}$/.test(a || "");
 function body(req) { return new Promise((res, rej) => { let b = ""; req.on("data", (d) => { b += d; if (b.length > 20_000) { rej(new Error("too big")); req.destroy(); } }); req.on("end", () => { try { res(JSON.parse(b || "{}")); } catch (e) { rej(e); } }); }); }
 const TF = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
 
+const tagsOf = (c) => ({ [c.pad]: "Latch curve", [c.pool || "-"]: "Uniswap pool", [lc(DEAD)]: "Burned", [lc(HUB.locks)]: "Latch locks", [lc(HUB.hub)]: "Latch Hub", ...(HUB2 ? { [lc(HUB2.locks)]: "Latch locks v2", [lc(HUB2.hub)]: "Latch Hub v2", [lc(HUB2.alliances)]: "Latch alliances v2" } : {}) });
+let exposure = null;
+const exposureOf = () => (exposure ||= initExposure({ db, pub, tags: tagsOf }));
+// coin worlds on Wander Around (worlds.mjs): holder passes and each coin's world state
+const worlds = initWorlds({ db, pub, dir: DIR, f18, tagsOf, dead: DEAD, vaults2, commits, checkProfileSig,
+  locks: [{ address: HUB.locks, abi: LOCKS_ABI, abiInfo: LOCKS_ABI }, ...(HUB2 ? [{ address: HUB2.locks, abi: LOCKS_ABI, abiInfo: LOCKS2_ABI }] : [])],
+  wanderUrl: process.env.WANDER_WORLD_URL || "https://wanderaround.io/multiplayer/" });
+
+// alerts on wallets and coins people pick (alerts/): closed until data/alerts.json says otherwise. LatchScan runs without them.
+let alerts = null;
+try {
+  if (process.env.ALERTS !== "0") alerts = initAlerts({ dir: DIR, pub, latch: LATCH, holding: async (coin, a) => { const c = db.prepare("SELECT * FROM coins WHERE addr=?").get(coin); return c ? (await worlds.holding(c, a)).amount : 0; } });
+} catch (e) { console.error("alerts:", e.message); }
+
 async function route(req, url) {
   const p = url.pathname.replace(/^\/api/, "").replace(/\/+$/, "") || "/";
   if ((vaults || vaults2) && (p === "/vaults" || p.startsWith("/vault/"))) {
@@ -352,7 +376,25 @@ async function route(req, url) {
     if (!f) return [404, { error: "not found" }];
     try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return [404, { error: p === "/latchers" ? "no Latchers yet" : "this coin has no Latcher reports yet" }]; }
   }
+  const w = await worlds.route(req, p, { body, limited, clientIp });
+  if (w !== undefined) return w;
+  const al = await alerts?.route(req, p, { body, limited, clientIp, url });
+  if (al !== undefined) return al;
   const usd = await hypeUSD();
+  let m0;
+  // LatchScan's public keys (null until they are made): what drop lists and findings are signed with
+  if (p === "/keys") return SCAN_KEYS ? { domains: Object.values(DOMAINS), ...SCAN_KEYS.pub } : { domains: Object.values(DOMAINS), ed25519: null, mldsa65: null };
+  // whether a wallet's public key is on chain: "vault" | "contract" | "exposed" | "fresh"
+  if ((m0 = p.match(/^\/key\/(0x[0-9a-fA-F]{40})$/))) {
+    try { return { address: getAddress(m0[1]), kind: await exposureOf().kindOf(m0[1]) }; } catch (e) { return [503, { error: e.message }]; }
+  }
+  // findings from the spine, signed when LatchScan has keys
+  if ((m0 = p.match(/^\/findings\/(\w{2,12})\/(coin|pool|wallet)\/([0-9A-Za-z]{32,66})$/))) {
+    const r = await fetch(`${SPINE}/api/s/${m0[2]}/${m0[1]}/${m0[3]}`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (!r?.ok) return [r?.status === 404 ? 404 : 503, { error: "findings unavailable" }];
+    const list = await r.json();
+    return signDoc(SCAN_KEYS, DOMAINS.findings, { chain: m0[1], subject: m0[2], id: m0[1] === "solana" ? m0[3] : lc(m0[3]), at: Math.floor(Date.now() / 60000) * 60, findings: list });
+  }
   if (p === "/status") return { block: Number(getMeta("block") || 0), head: Number(getMeta("head") || 0), synced: Number(getMeta("synced") || 0), coins: db.prepare("SELECT COUNT(*) n FROM coins").get().n, hypeUsd: usd };
   if (p === "/coins") {
     const all = db.prepare("SELECT * FROM coins").all();
@@ -362,6 +404,11 @@ async function route(req, url) {
     return out.sort((a, b) => key(b) - key(a));
   }
   let m;
+  if ((m = p.match(/^\/coin\/(0x[0-9a-fA-F]{40})\/exposure$/))) {
+    const c = db.prepare("SELECT * FROM coins WHERE addr=?").get(lc(m[1]));
+    if (!c) return [404, { error: "not a Latch coin" }];
+    try { return await exposureOf().coin(c, f18(BigInt(c.supply))); } catch (e) { return [503, { error: e.message }]; }
+  }
   if ((m = p.match(/^\/coin\/(0x[0-9a-fA-F]{40})(\/(trades|candles|holders))?$/))) {
     const c = db.prepare("SELECT * FROM coins WHERE addr=?").get(lc(m[1]));
     if (!c) return [404, { error: "not a Latch coin" }];
@@ -383,7 +430,7 @@ async function route(req, url) {
     }
     if (m[3] === "holders") {
       const supply = f18(BigInt(c.supply));
-      const tags = { [c.pad]: "Latch curve", [c.pool || "-"]: "Uniswap pool", [lc(DEAD)]: "Burned", [lc(HUB.locks)]: "Latch locks", [lc(HUB.hub)]: "Latch Hub", ...(HUB2 ? { [lc(HUB2.locks)]: "Latch locks v2", [lc(HUB2.hub)]: "Latch Hub v2", [lc(HUB2.alliances)]: "Latch alliances v2" } : {}) };
+      const tags = tagsOf(c);
       return db.prepare("SELECT holder, balf FROM balances WHERE token=? AND balf>0 ORDER BY balf DESC LIMIT 100").all(c.addr)
         .map((r) => ({ holder: getAddress(r.holder), balance: r.balf, pct: supply ? (r.balf / supply) * 100 : 0, tag: tags[r.holder] || null }));
     }
@@ -410,25 +457,45 @@ async function route(req, url) {
   }
   if ((m = p.match(/^\/drop\/(0x[0-9a-fA-F]{64})$/))) {
     const f = `${DIR}/drops/${lc(m[1])}.json`;
-    return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : [404, { error: "no such drop list" }];
+    return fs.existsSync(f) ? signDoc(SCAN_KEYS, DOMAINS.drop, JSON.parse(fs.readFileSync(f, "utf8"))) : [404, { error: "no such drop list" }];
   }
   if ((m = p.match(/^\/profile\/(0x[0-9a-fA-F]{40})$/))) {
-    const r = db.prepare("SELECT json, signer, ts, sig, msg FROM profiles WHERE token=?").get(lc(m[1]));
-    return r ? { ...JSON.parse(r.json), signer: getAddress(r.signer), ts: r.ts, signature: r.sig || null, message: r.msg || null } : [404, { error: "no profile" }];
+    const r = db.prepare("SELECT json, signer, ts, sig, msg, pqpub, pqsig FROM profiles WHERE token=?").get(lc(m[1]));
+    const c = db.prepare("SELECT * FROM coins WHERE addr=?").get(lc(m[1]));
+    const pqCommit = c ? await commits.of(c).catch(() => null) : null;
+    // everything needed to check the edit again: the wallet signature, or the ML-DSA-65 key and signature over
+    // `${PROFILE_DOMAIN}\n${message}` with the key's keccak-256 matching the launch's PQCommit
+    return r ? { ...JSON.parse(r.json), signer: getAddress(r.signer), ts: r.ts, signature: r.sig || null, message: r.msg || null, signedWith: r.pqsig ? "ml-dsa-65" : "wallet",
+      ...(r.pqsig ? { pq: { domain: PROFILE_DOMAIN, publicKey: r.pqpub, signature: r.pqsig } } : {}), pqCommit } : [404, { error: "no profile", pqCommit }];
   }
   if (p === "/profile" && req.method === "POST") {
     if (limited(clientIp(req), "prof", 10, 60_000)) return [429, { error: "slow down" }];
     const b = await body(req);
-    if (!isAddr(b.token) || typeof b.signature !== "string" || !Number.isFinite(b.ts)) return [400, { error: "bad request" }];
-    const c = db.prepare("SELECT creator FROM coins WHERE addr=?").get(lc(b.token));
+    const pq = b.pq && typeof b.pq === "object" && typeof b.pq.publicKey === "string" && typeof b.pq.signature === "string" ? b.pq : null;
+    if (!isAddr(b.token) || (!pq && typeof b.signature !== "string") || !Number.isFinite(b.ts)) return [400, { error: "bad request" }];
+    if (pq && (pq.publicKey.length > 4000 || pq.signature.length > 6000)) return [400, { error: "bad request" }];
+    const c = db.prepare("SELECT * FROM coins WHERE addr=?").get(lc(b.token));
     if (!c) return [404, { error: "not a Latch coin" }];
     if (Math.abs(Date.now() / 1000 - b.ts) > 600) return [400, { error: "signature too old" }];
+    const prior = db.prepare("SELECT ts, pqsig FROM profiles WHERE token=?").get(lc(b.token));
+    if (prior && b.ts <= prior.ts) return [400, { error: "an older edit than the one saved" }];
     const prof = cleanProfile(b.profile || {});
     const msg = profileMessage(b.token, prof, b.ts);
+    if (pq) {
+      // signed with the ML-DSA-65 key named at launch: no wallet signature needed
+      const commit = await commits.of(c).catch(() => null);
+      if (!commit) return [403, { error: "this coin's launch named no post-quantum key" }];
+      const why = checkProfileSig(commit, pq.publicKey, pq.signature, msg);
+      if (why) return [403, { error: why }];
+      db.prepare("INSERT INTO profiles(token,json,signer,ts,sig,msg,pqpub,pqsig) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET json=excluded.json, signer=excluded.signer, ts=excluded.ts, sig=excluded.sig, msg=excluded.msg, pqpub=excluded.pqpub, pqsig=excluded.pqsig").run(lc(b.token), JSON.stringify(prof), c.creator, b.ts, null, msg, pq.publicKey, pq.signature);
+      return { ok: true, profile: { ...prof, signedWith: "ml-dsa-65" } };
+    }
+    // once a profile was signed with the launch key, a wallet signature alone can't change it
+    if (prior?.pqsig) return [403, { error: "this profile is locked to the post-quantum key named at launch; sign the edit with it" }];
     const ok = await pub.verifyMessage({ address: getAddress(c.creator), message: msg, signature: b.signature }).catch(() => false);
     if (!ok) return [403, { error: "only the coin's creator can edit its profile" }];
-    db.prepare("INSERT INTO profiles(token,json,signer,ts,sig,msg) VALUES(?,?,?,?,?,?) ON CONFLICT(token) DO UPDATE SET json=excluded.json, signer=excluded.signer, ts=excluded.ts, sig=excluded.sig, msg=excluded.msg").run(lc(b.token), JSON.stringify(prof), c.creator, b.ts, b.signature, msg);
-    return { ok: true, profile: prof };
+    db.prepare("INSERT INTO profiles(token,json,signer,ts,sig,msg,pqpub,pqsig) VALUES(?,?,?,?,?,?,NULL,NULL) ON CONFLICT(token) DO UPDATE SET json=excluded.json, signer=excluded.signer, ts=excluded.ts, sig=excluded.sig, msg=excluded.msg, pqpub=NULL, pqsig=NULL").run(lc(b.token), JSON.stringify(prof), c.creator, b.ts, b.signature, msg);
+    return { ok: true, profile: { ...prof, signedWith: "wallet" } };
   }
   return [404, { error: "not found" }];
 }
@@ -436,7 +503,7 @@ async function route(req, url) {
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   const origin = req.headers.origin || "";
-  const h = { "content-type": "application/json", "cache-control": req.method === "GET" ? "public, max-age=5" : "no-store", "x-content-type-options": "nosniff" };
+  const h = { "content-type": "application/json", "cache-control": req.method === "GET" && !url.pathname.startsWith("/api/alerts/") ? "public, max-age=5" : "no-store", "x-content-type-options": "nosniff" };
   if (ORIGINS.test(origin)) Object.assign(h, { "access-control-allow-origin": origin, "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", vary: "origin" });
   if (req.method === "OPTIONS") { res.writeHead(204, h); return res.end(); }
   try {

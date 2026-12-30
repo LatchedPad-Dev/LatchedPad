@@ -6,6 +6,7 @@ import { ask, TOPICS, latcherFeed } from "../latcher.js";
 import { sendHype } from "../chain.js";
 import { installDefs, sigil } from "../art.js";
 
+import { featured, featuredFor, rulePart } from "../featured.js";
 await chrome("coin");
 installDefs();
 const id = new URLSearchParams(location.search).get("c");
@@ -14,9 +15,10 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 // stop this page here without an error: nothing further runs (no coin to show yet)
 const halt = () => new Promise(() => {});
 if (!live()) { $("title").textContent = "Coins trade here once Latch is live."; $("sub").textContent = "Latch is launching on Elysium. This page switches on by itself the moment it does."; await halt(); }
-if (!id) { $("title").textContent = "No coin chosen."; await halt(); }
+if (!id) { $("title").textContent = "No coin chosen."; $("sub").innerHTML = `Pick one on <a href="./#explore">the home page</a> or on <a href="scan">LatchScan</a>.`; await halt(); }
 
 let coin;
+const ruleRow = (n, t, attr = "") => `<li${attr}><span class="part">${rulePart(n)}</span><div><b>${esc(n)}</b><p>${esc(t)}</p></div></li>`;
 let z6 = false; // paired with the new LATCH and holdable by wallets: wallets trade it through the v6 zap, in HYPE
 const VAULTS_NOTE = () => `Only Latch vaults can hold $${esc(coin.symbol)}. Trade it from your vault: the vault v2 signer's "Buy a coin on a Latch curve" (pad version 6), or the hot signer for day-to-day trades. Its Uniswap pool moves it only through Latch's pad, so it trades on its curve. That pool takes liquidity only from the pad: a position anyone else opens there loses whatever fills with $${esc(coin.symbol)}.`;
 async function refresh() {
@@ -29,9 +31,21 @@ async function refresh() {
   if (/^https:\/\/latchedpad\.com\/meta\/[\w.-]+\.json$/.test(coin.uri || "") && !$("av").querySelector("img"))
     fetch(coin.uri.replace("https://latchedpad.com", ""), { cache: "no-cache" }).then((r) => r.json()).then((m) => {
       if (typeof m.image === "string" && /^https:\/\/latchedpad\.com\/meta\/[\w.-]+\.(png|jpg|webp)$/.test(m.image))
-        $("av").innerHTML = `<img src="${m.image.replace("https://latchedpad.com", "")}" alt="${esc(coin.symbol)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover">`;
+        $("av").innerHTML = `<img src="${m.image.replace("https://latchedpad.com", "")}" alt="${esc(coin.symbol)}" >`;
     }).catch(() => {});
   $("title").textContent = coin.name;
+  // a coin with a drawing of its own shows it at full height, standing on the line
+  featuredFor(coin.address).then((f) => {
+    if (!f || $("av").classList.contains("own")) return;
+    $("av").className = "coin-av own"; $("av").innerHTML = `<img src="${f.img}" alt="Engraving of ${esc(coin.name)}">`;
+    if (f.tag) $("sub").insertAdjacentHTML("beforebegin", `<p class="coin-tag">${esc(f.tag)}</p>`);
+    featured().then(async (all) => {
+      const others = await Promise.all(all.filter((x) => x !== f).slice(0, 4).map(async (x) => ({ x, c: await loadCoin(x.address).catch(() => null) })));
+      const kin = others.filter((o) => o.c); if (!kin.length) return;
+      $("kin").innerHTML = `<div class="wrap"><h2>${kin.length === 1 ? "Also by the Latch team" : `The other ${["", "", "two", "three", "four"][kin.length]}`}</h2><div class="kin-row">${kin.map(({ x, c }) => `<a href="coin.html?c=${c.address}"><span><img src="${x.img}" alt="" loading="lazy" style="height:${Number(x.h) || 96}%"></span><b>${esc(c.name)}</b><small>${esc(x.tag || "")}</small></a>`).join("")}</div></div>`;
+      $("kin").hidden = false;
+    });
+  });
   $("kick").textContent = `$${coin.symbol} · Latch coin · Elysium`;
   $("sub").innerHTML = `Supply ${fmtNum(coin.supply)} · <span id="rule-n">${plural(ruleLines(coin.claims).length + (globalThis.__latchMods || 0), "rule")}</span> · <a href="${explorer("address", coin.address)}" target="_blank" rel="noopener">${short(coin.address)} ↗︎</a>`;
   // its Uniswap pool (a Snowball coin's own, opened at launch or by its first roll): DexScreener's chart of it.
@@ -77,7 +91,9 @@ async function refresh() {
   $("ab-when").textContent = ago(coin.launched);
   $("ab-venues").textContent = coin.venues.map((v, i) => (v.toLowerCase() === coin.pad.toLowerCase() ? "Latch curve" : coin.snowball && i === 1 ? `Uniswap pool ${short(v)}` : short(v))).join(", ");
   const rl = ruleLines(coin.claims);
-  $("rules").innerHTML = rl.length ? rl.map(([k, n, t]) => `<li><span>${k}</span><span><b>${esc(n)}</b> · ${esc(t)}</span></li>`).join("") : `<li><span>—</span><span>No rules. This coin moves freely.</span></li>`;
+  const lib = [...$("rules").querySelectorAll("li[data-lib]")]; // library rules are read once, further down: a refresh keeps them
+  $("rules").innerHTML = rl.length || lib.length ? rl.map(([, n, t]) => ruleRow(n, t)).join("") : `<li><div>No rules. This coin moves freely.</div></li>`;
+  $("rules").append(...lib);
   $("bb-pool").textContent = `${fmtNum(coin.curve.buybackPool, 6)} ${coin.unit}`;
   if (coin.snowball && !(coin.claims.flags & 64)) {
     $("bb-h").textContent = "Locked pool";
@@ -88,7 +104,7 @@ async function refresh() {
     $("bb-hint").textContent = "Each roll spends at most 0.06% of the curve's depth: half buys the coin, half pairs it in the pool. Once an hour, never in the same second as a trade. If the pool has drifted from the curve's price, the roll trades it back first.";
   } else $("bb-burned").textContent = `${fmtNum(coin.curve.burned)} $${coin.symbol} (${coin.burnedPct.toFixed(2)}%)`;
   paintBuyback();
-  $("stats").hidden = false; $("body").hidden = false;
+  $("stats").hidden = false; $("body").hidden = false; $("trade").hidden = false;
   paintWallet();
   quote();
   // LatchScan holds the coin's whole history (curve and pool); the chain lookback (about an hour of Elysium blocks) is the fallback
@@ -387,12 +403,12 @@ const MOD_WORDS = {
       const paint = () => {
         if (!st) return;
         const s = Math.max(0, st.until - Math.floor(Date.now() / 1000)), mm = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-        $("fomo-clock").textContent = !st.until ? "FOMO-only: the first buy starts the countdown." : st.open ? `FOMO-only: buying open · countdown ${mm}` : `FOMO-only: buying paused · reopens in ${mm} · selling stays open`;
+        $("fomo-clock").textContent = !st.until ? "FOMO-only: the first buy starts the countdown." : st.open ? s ? `FOMO-only: buying open, countdown ${mm}` : "FOMO-only: buying is open. A buy starts the countdown." : `FOMO-only: buying paused · reopens in ${mm} · selling stays open`;
       };
       await pull(); paint(); setInterval(paint, 1000); setInterval(pull, 15_000);
     }
     if ($("rule-n")) $("rule-n").textContent = plural(ruleLines(coin.claims).length + mods.length, "rule");
-    ul.insertAdjacentHTML("beforeend", mods.map((m) => { const [n, t] = MOD_WORDS[m.name] || [m.name, ""]; return `<li><b>${esc(n)}</b> <span>${esc(t)}</span></li>`; }).join(""));
+    ul.insertAdjacentHTML("beforeend", mods.map((m) => { const [n, t] = MOD_WORDS[m.name] || [m.name, ""]; return ruleRow(n, t, " data-lib"); }).join(""));
   }
   const f = await feeNow(coin.address).catch(() => null);
   if (f != null) { globalThis.__latchFeeNow = f; setInterval(() => feeNow(coin.address).then((x) => (globalThis.__latchFeeNow = x)).catch(() => {}), 30_000); }
@@ -451,7 +467,7 @@ const MOD_WORDS = {
     const lis = [...$("rules").querySelectorAll("li")].slice(-x.windows.length);
     x.windows.forEach((w, i) => {
       if (!lis[i] || (!w.from && !w.until)) return;
-      lis[i].insertAdjacentHTML("beforeend", ` <span class="hint">· on ${w.until ? `in stages ${w.from + 1}–${w.until}` : `from stage ${w.from + 1}`}</span>`);
+      lis[i].querySelector("p").insertAdjacentHTML("beforeend", ` <span class="hint">· on ${w.until ? (w.until === w.from + 1 ? `in stage ${w.until}` : `in stages ${w.from + 1}–${w.until}`) : `from stage ${w.from + 1}`}</span>`);
     });
   }
   // the holder drop

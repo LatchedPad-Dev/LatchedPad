@@ -3,6 +3,7 @@
 // Every check runs here in the browser (or in tools/recompute-drop.mjs) against the public RPC, apart from LatchScan.
 import { getAddress, isAddress, parseAbi } from "viem";
 import { tree } from "./merkle.js";
+import { verifyScanDoc } from "./scansig.js";
 
 const ERC20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const LOCKS = [
@@ -83,6 +84,7 @@ export async function checkDrop({ api, root, amount, holdersOf, snapshotBlock, c
   if (!r?.ok) fail("the list couldn't be fetched");
   const j = await r.json().catch(() => null);
   const list = checkShape(j, { root, amount, holdersOf, snapshotBlock, pad });
-  return checkChain(list, { amount, holdersOf, snapshotBlock, client, locks });
+  // the chain check is what protects the launch; LatchScan's signature (once its keys are published) records who made the list
+  return { ...(await checkChain(list, { amount, holdersOf, snapshotBlock, client, locks })), scanSigned: verifyScanDoc(j) };
 }
 export { DropMismatch };

@@ -9,8 +9,7 @@
 <meta property="og:description" content="Every Latch coin and every DEX pool on Elysium, plus Solana, Ethereum and Robinhood Chain.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@latchedpad">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@200;300&display=swap">
+<link rel="stylesheet" href="dist/fonts.css">
 <link rel="stylesheet" href="dist/latch.css">
 <link rel="stylesheet" href="css/paper.css">
 <link rel="stylesheet" href="css/scan.css">
@@ -44,6 +43,7 @@
       <p class="k"><a href="scan" class="sc-back">LatchScan</a> · <span id="c-kind">coin</span></p>
       <div class="coin-h"><div class="coin-av" id="c-av">·</div><div><h1 id="c-title" style="margin:0">Reading…</h1><p class="sc-addr" id="c-addr"></p></div></div>
       <p id="c-desc" style="margin-top:14px" hidden></p>
+      <p id="c-prof-sig" class="sc-sig" hidden></p>
       <p class="sc-links" id="c-links"></p>
       <div class="stats"><div><small>Price</small><b id="c-price">—</b></div><div><small>Market cap</small><b id="c-mcap">—</b></div><div><small>24h</small><b id="c-chg">—</b></div><div><small>Holders</small><b id="c-holders">—</b></div></div>
     </div>
@@ -59,18 +59,52 @@
       </div>
       <aside>
         <section class="panel"><h2>Findings</h2><p class="sub">What LatchScan has verified about this coin, recalled from its memory on the Tree of Life spine.</p><ul class="sc-finds" id="cf-list"><li class="empty">Reading…</li></ul></section>
-        <section class="panel"><h2>Trade it</h2><p class="sub">Buy and sell on Latch, where its rules run on every transfer.</p><a class="btn wide" id="c-trade" href="#">Open on Latch</a></section>
+        <section class="panel" id="c-world" hidden><h2 id="cw-title">The world</h2><p class="sub">A place in Wander Around for this coin's holders. Its plaza, market and buildings are drawn from the coin's own rules and trading, and change as it trades. Everyone inside can build their own things, as anywhere in Wander Around. Signing only shows you hold the coin: it sends nothing and costs nothing.</p>
+          <p id="cw-min" style="margin:0 0 4px"></p><p class="sub" id="cw-min-by" style="margin:0 0 14px"></p>
+          <div class="sc-form">
+            <label class="field"><span>Entering for a Latch vault? Its address (optional)</span><input type="text" id="cw-vault" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+            <button type="button" class="btn wide" id="cw-enter">Sign and enter</button>
+            <a class="btn ghost wide" id="cw-go" href="#" target="_blank" rel="noopener" hidden>Open the world</a>
+            <a class="btn ghost wide" id="cw-visit" href="#" target="_blank" rel="noopener" hidden>Visit the world without signing</a>
+            <p class="sub" id="cw-note" hidden style="margin:0"></p>
+          </div>
+          <div id="cw-set" hidden style="margin-top:18px">
+            <h3 style="margin:0 0 6px;font-size:15px">Entry minimum</h3><p class="sub" style="margin:0 0 10px">You launched this coin, so you set how much of the supply a holder needs to enter: 0 to 1%. You can always enter yourself.</p>
+            <div class="sc-form">
+              <label class="field"><span>Minimum, % of supply</span><input type="number" id="cw-pct" min="0" max="1" step="0.01"></label>
+              <div id="cw-pq" hidden>
+                <label class="field"><span>Your profile key's 12 words</span><textarea id="cw-words" rows="2" autocomplete="off" spellcheck="false" translate="no"></textarea></label>
+                <p class="sub" style="margin-top:6px">Signed with the profile key named at launch, the minimum can only be changed with that key afterwards. The words stay in this browser. Never type a vault's 24 words here.</p>
+                <button type="button" class="btn wide" id="cw-save-pq" style="margin-top:8px">Sign with the profile key</button>
+              </div>
+              <button type="button" class="btn wide" id="cw-save">Sign and save</button>
+            </div>
+            <h3 style="margin:20px 0 6px;font-size:15px">Caretakers</h3><p class="sub" style="margin:0 0 10px">Everyone in the world builds their own things and can change only their own. You and the wallets you add here can also move or remove anyone's, to look after the world. A caretaker needs to hold the coin to get in. Your signature sends nothing and costs nothing.</p>
+            <div class="sc-form">
+              <label class="field"><span>A holder's wallet address</span><input type="text" id="cw-baddr" maxlength="42" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+              <div style="display:flex;gap:10px"><button type="button" class="btn" id="cw-badd" style="flex:1">Add caretaker</button><button type="button" class="btn ghost" id="cw-bdel" style="flex:1">Remove caretaker</button></div>
+              <ul class="sc-finds" id="cw-blist" style="margin:0"></ul>
+            </div>
+          </div>
+        </section>
+        <section class="panel"><h2>Trade it</h2><p class="sub">Buy and sell on Latch, where its rules run on every transfer.</p><a class="btn wide" id="c-trade" href="#">Open on Latch</a><a class="btn ghost wide" id="c-vtrade" href="#" hidden style="margin-top:10px">Trade from your Latch vault</a></section>
         <section class="panel" id="c-ltc" hidden><h2>Latcher</h2><p class="sub">Signed reports from this coin's AI agent, each checked here against its published keys.</p><ul class="sc-finds" id="c-ltc-l"></ul></section>
         <section class="panel"><h2>Market</h2>
           <div class="quote" style="margin:0"><div><span>Price in USD</span><b id="m-usd">—</b></div><div><span>Market cap in USD</span><b id="m-mcap">—</b></div><div><span>24h volume</span><b id="m-vol">—</b></div><div><span>24h trades</span><b id="m-n">—</b></div><div><span>Supply</span><b id="m-supply">—</b></div><div><span>Creator</span><b id="m-creator">—</b></div><div><span>Launched</span><b id="m-when">—</b></div><div><span>Uniswap pool</span><b id="m-pool">—</b></div></div>
         </section>
         <section class="panel"><h2>Holders</h2><p class="sub">The 100 largest balances. Coins in the curve, the pool and locks are marked.</p><ol class="sc-holders" id="c-holders-l"></ol></section>
+        <section class="panel" id="c-pq"><h2>Post-quantum exposure</h2><p class="sub">Where this coin's supply sits. A wallet that has sent a transaction has its public key on chain, and a large enough quantum computer could work its private key out from that. None is known to exist today. Coins in a Latch vault move only with a hash-based signature.</p><div id="c-pq-b"><p class="empty">Reading…</p></div></section>
         <section class="panel" id="p-edit" hidden><h2>Edit the profile</h2><p class="sub">You launched this coin, so you can set what LatchScan shows for it. Your wallet signs the text; nothing is sent on chain and it costs nothing.</p>
           <div class="sc-form">
             <label class="field"><span>About</span><textarea id="p-desc" rows="4" maxlength="600"></textarea></label>
             <label class="field"><span>Website (https://)</span><input type="text" id="p-web" maxlength="200"></label>
             <label class="field"><span>X handle</span><input type="text" id="p-x" maxlength="16"></label>
             <label class="field"><span>Telegram</span><input type="text" id="p-tg" maxlength="33"></label>
+            <div id="p-pq" hidden>
+              <label class="field"><span>Your profile key's 12 words</span><textarea id="p-words" rows="2" autocomplete="off" spellcheck="false" translate="no"></textarea></label>
+              <p class="sub" id="p-pq-note" style="margin-top:6px">This coin's launch named a post-quantum profile key. Sign with its 12 words (they stay in this browser) and the profile is bound to that key: from then on a wallet signature alone can't change it. Never type a vault's 24 words here.</p>
+              <button type="button" class="btn wide" id="p-save-pq" style="margin-top:8px">Sign with the profile key</button>
+            </div>
             <button type="button" class="btn wide" id="p-save">Sign and save</button>
           </div>
         </section>
@@ -84,6 +118,7 @@
       <p class="k"><a href="scan" class="sc-back">LatchScan</a> · wallet on Elysium</p>
       <h1 id="w-title" style="margin:0">Wallet</h1>
       <p class="sc-addr" id="w-addr"></p>
+      <p class="sc-sig" id="w-key" hidden></p>
       <div class="stats"><div><small>Latch coins held</small><b id="w-n">—</b></div><div><small>Value</small><b id="w-val">—</b></div><div><small>Trades</small><b id="w-trades">—</b></div><div><small>Coins launched</small><b id="w-made">—</b></div></div>
     </div>
     <div class="wrap grid2">

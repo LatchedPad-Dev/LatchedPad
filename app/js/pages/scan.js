@@ -8,10 +8,16 @@
 import { chrome, esc, toast } from "../ui.js";
 import { wallet, fmtNum, short, ago } from "../chain.js";
 import { explorer, SCAN_API } from "../config.js";
+import { EVENT_T, EVENT_T2, until } from "../vaultevents.js";
 import { sigil } from "../art.js";
 import { hackTag } from "../hackathon.js";
 import { latcherFeed } from "../latcher.js";
+import { askAbout } from "../sitelatcher.js";
+import { verifyScanDoc } from "../scansig.js";
+import { LATCHSCAN_KEYS } from "../config.js";
+import { checkWords, keyFromWords, signProfile } from "../pqprofile.js";
 import { getAddress, toHex } from "viem";
+import { coinWorldPanel } from "../coinworld.js";
 
 await chrome("scan");
 const $ = (i) => document.getElementById(i);
@@ -225,6 +231,8 @@ async function coinView(addr) {
   $("c-kind").insertAdjacentHTML("afterend", hkTag(c.address));
   $("c-addr").innerHTML = `<a href="${explorer("address", c.address)}" target="_blank" rel="noopener">${c.address}</a>`;
   $("c-trade").href = `coin.html?c=${c.address}`;
+  if (c.kind === "v5" || c.kind === "v6") { $("c-vtrade").href = `wallet.html?coin=${c.address}`; $("c-vtrade").hidden = false; } // a v2 vault's hot key trades v5 and v6 curves
+  askAbout({ c: c.address, symbol: c.symbol }); // the site Latcher answers about this coin when asked
   latcherFeed({ address: c.address }).then((f) => {
     if (!f) return;
     $("c-ltc").hidden = false;
@@ -253,6 +261,11 @@ async function coinView(addr) {
     if (c.pool) links.push(`<a href="https://dexscreener.com/elysium/${c.pool.toLowerCase()}" target="_blank" rel="noopener">DexScreener ↗</a>`);
     $("c-links").innerHTML = links.join("");
     $("c-desc").textContent = p.description || ""; $("c-desc").hidden = !p.description;
+    const ps = $("c-prof-sig");
+    ps.hidden = !c.profile && !c.pqCommit;
+    ps.innerHTML = c.profile?.signedWith === "ml-dsa-65" ? "Profile signed with the <b>post-quantum key named at launch</b> (ML-DSA-65)."
+      : c.profile ? `Profile signed with the creator's wallet key.${c.pqCommit ? " This coin's launch named a post-quantum profile key; once the profile is signed with it, a wallet signature alone can't change it." : ""}`
+      : "This coin's launch named a post-quantum profile key (ML-DSA-65).";
   };
   paintSummary(c);
 
@@ -290,6 +303,8 @@ async function coinView(addr) {
   };
 
   findings("cf-list", "elysium", "coin", c.address);
+  coinWorldPanel(c);
+  exposurePanel(c);
   await Promise.all([chart(), loadTrades(), loadHolders()]);
   setInterval(async () => { try { c = await api(`/coin/${c.address}`); paintSummary(c); } catch {} loadTrades(); }, 10_000);
   setInterval(() => { chart(); loadHolders(); }, 60_000);
@@ -297,12 +312,33 @@ async function coinView(addr) {
   // the creator's profile editor
   const editor = () => {
     const mine = wallet.account && wallet.account.toLowerCase() === c.creator.toLowerCase();
-    $("p-edit").hidden = !mine;
-    if (!mine) return;
+    const locked = c.profile?.signedWith === "ml-dsa-65";
+    // with a launch key, whoever holds its 12 words can edit without a wallet; once used, only the key can
+    $("p-edit").hidden = !mine && !c.pqCommit;
+    $("p-pq").hidden = !c.pqCommit;
+    $("p-save").hidden = !mine || locked;
+    if ($("p-edit").hidden) return;
     const p = c.profile || {};
     $("p-desc").value = p.description || ""; $("p-web").value = p.website || ""; $("p-x").value = p.x || ""; $("p-tg").value = p.telegram || "";
   };
   wallet.on(editor); editor();
+  $("p-save-pq").addEventListener("click", async () => {
+    const b = $("p-save-pq"); b.disabled = true; b.textContent = "Signing…";
+    try {
+      const bad = await checkWords($("p-words").value);
+      if (bad) throw new Error(bad);
+      const key = await keyFromWords($("p-words").value);
+      if (key.commit.toLowerCase() !== String(c.pqCommit).toLowerCase()) throw new Error("Those words make a different key from the one named at this coin's launch.");
+      const prof = cleanProfile({ description: $("p-desc").value, website: $("p-web").value, x: $("p-x").value, telegram: $("p-tg").value, image: c.profile?.image || "" });
+      if ($("p-web").value.trim() && !prof.website) throw new Error("The website must start with https://");
+      const ts = Math.floor(Date.now() / 1000);
+      const message = `LatchScan profile\nCoin: ${getAddress(c.address)}\nTime: ${ts}\n${JSON.stringify(prof)}`;
+      const r = await api("/profile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: c.address, profile: prof, ts, pq: signProfile(key, message) }) });
+      $("p-words").value = "";
+      c.profile = r.profile; paintSummary(c); editor(); toast("Profile saved, signed with the post-quantum key named at launch.");
+    } catch (e) { toast(e?.message || String(e), true); }
+    b.disabled = false; b.textContent = "Sign with the profile key";
+  });
   $("p-save").addEventListener("click", async () => {
     const b = $("p-save"); b.disabled = true; b.textContent = "Sign in your wallet…";
     try {
@@ -344,6 +380,7 @@ async function poolView(ch, id) {
   $("p-back").href = `scan?chain=${c.tag === "pons" ? "pons" : ch}`;
   $("p-kind").textContent = `${CHAIN_NAME[ch]} · ${dexLabel(c.dex)}`;
   $("p-title").textContent = `${c.name} · $${c.symbol}`;
+  askAbout({ p: `${c.chain || ch}:${c.id || id}`, symbol: c.symbol }); // the site Latcher answers about this coin when asked
   $("p-av").innerHTML = mAvatar(c);
   $("p-addr").innerHTML = `Coin <a href="${ex("token", c.base)}" target="_blank" rel="noopener">${esc(c.base)}</a>`;
   $("p-unit").textContent = c.quoteSymbol;
@@ -419,15 +456,29 @@ function findText(f) {
 async function findings(id, chain, subject, addr) {
   const box = $(id);
   try {
-    const fs = await api(`/s/${subject}/${chain}/${chain === "solana" ? addr : addr.toLowerCase()}`);
-    box.innerHTML = fs.length ? fs.map((f) => `<li><div><b>${esc(KIND_T[f.kind] || f.kind)}</b> <span class="sc-tag sev-${esc(f.severity || "")}">${esc(f.severity || "")}</span></div>
+    const doc = await api(`/findings/${chain}/${subject}/${chain === "solana" ? addr : addr.toLowerCase()}`), fs = doc.findings || [];
+    const sig = verifyScanDoc(doc);
+    const sigLine = `<li class="sc-finds-sig">${sig.ok ? "Signed by LatchScan: Ed25519 and ML-DSA-65 checked in this browser against the keys in this site's signed release." : !LATCHSCAN_KEYS ? "LatchScan's signing keys aren't published yet, so this list isn't checked against them." : doc.signatures ? `LatchScan's signature didn't check here: ${esc(sig.why)}.` : "This list came back unsigned."}</li>`;
+    box.innerHTML = (fs.length ? fs.map((f) => `<li><div><b>${esc(KIND_T[f.kind] || f.kind)}</b> <span class="sc-tag sev-${esc(f.severity || "")}">${esc(f.severity || "")}</span></div>
       <p>${findText(f)}</p>
       <small>${f.recalled ? `Recalled from the spine · ${esc(f.route)} · ${f.nodes.map(NODE_T).join(" → ")} · confidence ${f.confidence.toFixed(2)}` : "In the ledger; it has faded from the spine's working memory"}${f.hash ? ` · ledger ${f.hash.slice(0, 10)}` : ""}${f.ts ? ` · ${ago(f.ts)}` : ""}</small></li>`).join("")
-      : `<li class="empty">Nothing found. LatchScan checks for bundled launches, sniper wallets, dumps and collapses every ten minutes.</li>`;
+      : `<li class="empty">Nothing found. LatchScan checks for bundled launches, sniper wallets, dumps and collapses every ten minutes.</li>`) + sigLine;
   } catch { box.innerHTML = `<li class="empty">Couldn't reach the findings.</li>`; }
 }
 
 // ── one wallet ──────────────────────────────────────────────────────────────
+// ── post-quantum exposure ───────────────────────────────────────────────────
+const PQ_KINDS = [["vault", "In Latch vaults", "move only with a hash-based signature"], ["contract", "In contracts", "the curve, pools, locks, burned"], ["fresh", "Wallets with no public key on chain", "never sent a transaction"], ["exposed", "Wallets with a public key on chain", "have sent a transaction"], ["unchecked", "Smaller holders, not checked", ""]];
+async function exposurePanel(c) {
+  const box = $("c-pq-b");
+  try {
+    const e = await api(`/coin/${c.address}/exposure`), p = e.pct;
+    box.innerHTML = `<div class="sc-pq-bar" role="img" aria-label="${PQ_KINDS.map(([k, l]) => `${l} ${p[k] || 0}%`).join(", ")}">${PQ_KINDS.map(([k]) => (p[k] ? `<i class="${k}" style="width:${p[k]}%"></i>` : "")).join("")}</div>
+      <ul class="sc-pq-l">${PQ_KINDS.filter(([k]) => p[k] || k !== "unchecked").map(([k, l, d]) => `<li><span class="sc-pq-key ${k}" title="${esc(d)}">${l}</span><span>${(p[k] || 0).toFixed(2)}%</span></li>`).join("")}</ul>
+      <p class="sc-finds-sig">Shares of the supply, from the ${e.checked} largest of ${e.holders} holders. Checked ${ago(e.at)}.</p>`;
+  } catch { box.innerHTML = `<p class="empty">Couldn't read this right now.</p>`; }
+}
+
 async function walletView(addr) {
   if (await api(`/vault/${addr}`).then(() => true, () => false)) return (location.href = vaultLink(addr));
   let w;
@@ -436,6 +487,11 @@ async function walletView(addr) {
   document.title = `${short(w.address)} · LatchScan`;
   $("w-title").textContent = short(w.address);
   $("w-addr").innerHTML = `<a href="${explorer("address", w.address)}" target="_blank" rel="noopener">${w.address}</a>`;
+  api(`/key/${w.address}`).then((k) => {
+    const t = { exposed: "This wallet has sent a transaction, so <b>its public key is on chain</b>. A large enough quantum computer could work its private key out from that; none is known to exist today. Coins kept in a Latch vault move only with a hash-based signature.",
+      fresh: "This wallet has never sent a transaction, so only a hash of its public key is on chain. Its first transaction will reveal the key.", contract: "This address is a contract, not a key-held wallet." }[k.kind];
+    if (t) { $("w-key").innerHTML = t; $("w-key").hidden = false; }
+  }).catch(() => {});
   const val = w.holdings.reduce((s, h) => s + (h.valueUsd || 0), 0);
   $("w-n").textContent = w.holdings.length; $("w-val").textContent = usd(val);
   $("w-trades").textContent = w.trades.length >= 100 ? "100+" : w.trades.length; $("w-made").textContent = w.created.length;
@@ -450,40 +506,6 @@ async function walletView(addr) {
 
 // ── one post-quantum vault ──────────────────────────────────────────────────
 const vaultLink = (a) => `scan?v=${a}`;
-const EVENT_T = {
-  Received: (a) => `Received ${fmtNum(Number(a.amount) / 1e18, 6)} HYPE`,
-  Requested: (a) => `Owner wallet asked for #${a.id}: ${a.kindName}${a.action ? " (" + a.action + ")" : ""}`,
-  Executed: (a) => (a.pq ? `Signed with the 24 words: ${a.kindName} (key ${a.q})` : `Owner request #${a.id} ran: ${a.kindName}`),
-  Vetoed: (a) => `Vetoed with the 24 words (key ${a.q}): pending requests cancelled, owner wallet locked out`,
-  Frozen: () => "Freeze code used: pending requests cancelled",
-  LeafBurned: (a) => `Key ${a.q} retired unused`,
-  Cancelled: (a) => `Owner request #${a.id} cancelled`,
-  Sealed: () => "Owner wallet gave up its role",
-  Locked: () => "Owner wallet locked out",
-  LeafUsed: (a) => `Signing key ${a.q} used`,
-};
-// vault v2 (scan/vaults2.mjs): signatures from an HSS key, a hot key, a key that can rotate, watcher freezes
-const SIGNER2 = ["owner wallet", "24 words", "hot key"];
-const EVENT_T2 = {
-  ...EVENT_T,
-  Requested: (a) => `${a.pq ? "Queued by the 24 words" : "Owner wallet asked for"} #${a.id}: ${a.kindName}${a.action ? " (" + a.action + ")" : ""}`,
-  Executed: (a) => (Number(a.id) ? `Queued #${a.id} ran: ${a.kindName}` : `Signed with the ${SIGNER2[a.signer] || "key"}: ${a.kindName} (signature ${a.index})`),
-  Vetoed: (a) => `Vetoed with the 24 words (signature ${a.index}): queued requests cancelled, owner wallet locked out`,
-  Frozen: (a) => `Frozen by watcher ${short(a.payee)} (claim ${a.claim}): queued requests cancelled, owner wallet and hot key stopped`,
-  Unfrozen: () => "Unfrozen with the 24 words",
-  ClaimPaid: (a) => `Freeze claim ${a.claim} paid: ${fmtNum(Number(a.amount) / 1e18, 6)} HYPE`,
-  ClaimDisputed: (a) => `Freeze claim ${a.claim} disputed`,
-  BountyFunded: (a) => `Bounty escrow funded: ${fmtNum(Number(a.amount) / 1e18, 6)} HYPE`,
-  FreezeHash: (a) => (a.live ? "Freeze code added" : "Freeze code removed"),
-  Rotated: () => "Signing key changed",
-  KeyRotated: () => "Signing key changed (factory)",
-  HotSet: (a) => `Hot key set: up to ${fmtNum(Number(a.dailyHype) / 1e18, 4)} HYPE a day, ${Number(a.sellBps) / 100}% of each token a day`,
-  HotCleared: () => "Hot key cleared",
-  LeafBurned: (a) => `Signature ${a.index} retired unused`,
-  Cancelled: (a) => `Queued #${a.id} cancelled`,
-  LeafUsed: (a) => `Signature ${a.index} used`,
-};
-const until = (ts) => { const s = ts - Date.now() / 1000; if (s <= 0) return "ready now"; const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return `in ${d ? `${d}d ` : ""}${h}h ${d ? "" : `${m}m`}`.trim(); };
 async function vaultView(addr) {
   let v;
   try { v = await api(`/vault/${addr}`); }

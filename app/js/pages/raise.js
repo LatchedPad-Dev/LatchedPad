@@ -118,7 +118,7 @@ async function drawRaise(entry) {
   }
   if (me && r.state === CLOSED) body += await projectPanel(r);
   if (mine !== undefined && wallet.account !== me) return; // the wallet changed while reading
-  el.innerHTML = head + `<div style="margin-top:16px;max-width:36rem">${body}</div>`;
+  el.innerHTML = head + `<div class="rs-act" style="margin-top:16px;max-width:36rem">${body}</div>`;
   wire(el, r);
 }
 

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Privacy · Latch</title>
+<meta name="description" content="What latchedpad.com and the Latch wallet keep private, from whom, and what the chain shows to everyone.">
+<meta property="og:title" content="What is private on Latch">
+<meta property="og:description" content="What stays with you, what Latch's server and the RPC see, and what the chain shows to everyone.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@latchedpad">
+<link rel="stylesheet" href="dist/fonts.css">
+<link rel="stylesheet" href="dist/latch.css">
+<link rel="stylesheet" href="css/paper.css">
+<link rel="stylesheet" href="css/scan.css">
+<style>
+.pv{margin:12px 0 0;padding-left:1.2em;line-height:1.6;display:grid;gap:8px;max-width:48em}
+</style>
+<script type="module" src="dist/privacy.js"></script>
+</head>
+<body>
+<main>
+  <div class="wrap ptitle">
+    <p class="k">Latch · Privacy</p>
+    <h1 style="margin:0">What is <em>private.</em></h1>
+    <p style="margin-top:12px;max-width:46em">What stays with you, what Latch's server and the RPC see, and what the chain shows to everyone. Each line follows the site as it runs today, and changes when the site does.</p>
+  </div>
+  <div class="wrap">
+    <section class="panel"><h2>Reading the chain</h2><ul class="pv" id="pv-reads"></ul></section>
+    <section class="panel"><h2>latchedpad.com</h2><ul class="pv" id="pv-site"></ul></section>
+    <section class="panel"><h2>The wallet</h2><ul class="pv" id="pv-wallet"></ul><p class="sub" style="margin-top:12px"><a href="wallet.html">Open the wallet</a> to use your own RPC, lock it with a passphrase, or forget this browser's wallet.</p></section>
+    <section class="panel"><h2>The Latcher</h2><ul class="pv" id="pv-latcher"></ul></section>
+    <section class="panel"><h2>On chain</h2><ul class="pv" id="pv-chain"></ul></section>
+    <section class="panel"><h2>Coming</h2><ul class="pv">
+      <li>One-time receive vaults: each person who pays you pays a vault nobody has seen before.</li>
+    </ul></section>
+  </div>
+</main>
+</body>
+</html>

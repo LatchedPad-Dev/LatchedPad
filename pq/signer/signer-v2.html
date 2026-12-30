@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src *; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src *; img-src data:; media-src mediastream: blob:">
 <title>Latch vault v2 signer</title>
 <style>
   :root { --ink: #16130f; --paper: #f6f2ea; --rule: #d9d1c2; --mute: #6c645a; --bad: #a3261b; --ok: #24603a; }
@@ -35,6 +35,9 @@
 <body>
 <main>
   <h1>Latch vault v2 signer</h1>
+  <div id="online" hidden style="border:2px solid #b4442c;background:#fff4f0;padding:10px 14px;margin:12px 0">
+    <b>This device looks connected to a network.</b> Your 24 words are safest on a device with no connection at all: turn on airplane mode, or unplug the network, before you type them. This page only uses the network for the optional check in step 3, and never sends the words; but other software on a connected device could still read the screen or the keyboard.
+  </div>
   <p class="lede">Builds the hash-based key for a Latch v2 vault from 24 words and signs vault actions with it. Each key signs about a million times. Use it on a computer that is offline. The only network use is the optional check in step 3.</p>
   <section id="step1">
     <h2>1. Your 24 words</h2>
@@ -89,6 +92,12 @@
     <div id="vault" class="mono"></div>
     <label>Policy (the factory deploys exactly this)</label>
     <pre id="policy"></pre>
+    <button id="polshow" class="alt">Show this vault to the Latch wallet</button>
+    <div id="polout" hidden style="border:1px solid var(--rule);background:#fff;padding:12px 14px;margin-top:12px">
+      <p style="margin:0 0 10px">For the Latch wallet's "Move in": hold this up to its camera, or copy the text into it. It carries the vault's address and policy, nothing secret. The wallet shows the address it works out from the policy; it must be the one above.</p>
+      <div id="polcode"></div>
+      <button id="polcopy" class="alt">Copy as text</button>
+    </div>
   </section>
   <section id="step3" hidden>
     <h2>3. Check on chain (optional, needs a network)</h2>
@@ -104,6 +113,14 @@
   <section id="step4" hidden>
     <h2>4. Sign an action</h2>
     <p class="warn">This device records each signature before showing it. If a send fails, re-send the same bytes. Only one signature can be in flight at a time.</p>
+    <div id="qin" style="border:1px solid var(--rule);background:#fff;padding:12px 14px;margin:14px 0">
+      <p style="margin:0">From the Latch wallet: scan the code it shows (or paste its text). The form below fills in from it, and this page says what the action does. Check it before you sign.</p>
+      <button id="qscan" class="alt">Scan the wallet's code</button><button id="qstop" class="alt" hidden>Stop the camera</button><button id="qpaste" class="alt">Paste its text</button>
+      <video id="qvideo" hidden style="width:100%;max-width:420px;display:block;margin-top:10px;background:#000"></video>
+      <p id="qprog" class="note" hidden></p>
+      <div id="qpastef" hidden><textarea id="qtext" class="mono" spellcheck="false" placeholder="LQ1:..."></textarea><button id="qread" class="alt">Read it</button></div>
+      <div id="qmsg" class="note"></div>
+    </div>
     <label for="kind">Action</label>
     <select id="kind">
       <option value="hype">Send HYPE</option>
@@ -186,6 +203,11 @@
     <label for="out">Transaction data. Send it to the vault address from any account.</label>
     <textarea id="out" class="mono" readonly></textarea>
     <button id="copy" class="alt">Copy</button>
+    <div id="qout" hidden style="border:1px solid var(--rule);background:#fff;padding:12px 14px;margin-top:16px">
+      <p id="qoutmsg" style="margin:0 0 10px">For the Latch wallet: hold this up to its camera, or copy the text into it. It sends the signature from its gas account.</p>
+      <div id="qcode"></div>
+      <button id="qcopy" class="alt">Copy as text</button>
+    </div>
   </section>
   <section id="step5" hidden>
     <h2>5. Freeze codes and journal</h2>

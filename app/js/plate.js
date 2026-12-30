@@ -236,7 +236,7 @@ function buildLock(m) {
   const esc = mesh(new THREE.TorusGeometry(0.4, 0.05, 10, 40), m.mid, root, -1.75, -1.6, 0.05);
   esc.scale.set(0.8, 1, 1);
 
-  return { root, wheel, pawl: pw, bolt: bt, tumblers, coin: cn, anchors };
+  return { root, wheel, pawl: pw, bolt: bt, tumblers, coin: cn, key: k, anchors };
 }
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -293,14 +293,16 @@ void main(){
  * Mount the lock plate in `host`. `numerals` is an <svg> overlay that gets one
  * leader line + number per anchor. Returns { pulse(kind) } to drive the
  * mechanism from the page ("pass" advances the wheel, "refuse" throws the bolt).
+ * With `keyed`, "try" puts the key in the keyhole, where it works at the lock until "pass" (it turns, and the coin
+ * lifts out of its cradle), "refuse" (it jams and is thrown back, in the `no` ink) or "rest"; empty(true) leaves the cradle bare.
  */
-export function mountLockPlate(host, numerals, { ink = "#17130e", onReady } = {}) {
+export function mountLockPlate(host, numerals, { ink = "#17130e", no = null, keyed = false, dist: D = 21, onReady } = {}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: "high-performance" });
   } catch {
     host.classList.add("no-webgl");
-    return { pulse() {} };
+    return { pulse() {}, empty() {} };
   }
   const dpr = Math.min(devicePixelRatio, 2);
   renderer.setPixelRatio(dpr);
@@ -422,7 +424,7 @@ export function mountLockPlate(host, numerals, { ink = "#17130e", onReady } = {}
     post.uniforms.res.value.set(bw, bh);
     const aspect = w / h;
     camera.aspect = aspect;
-    const dist = 21 * Math.max(1, 1.12 / aspect);
+    const dist = D * Math.max(1, 1.12 / aspect);
     camera.position.set(0.4, 0.6, dist);
     camera.lookAt(0.2, -0.1, 0);
     camera.updateProjectionMatrix();
@@ -436,9 +438,45 @@ export function mountLockPlate(host, numerals, { ink = "#17130e", onReady } = {}
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const TOOTH = (Math.PI * 2) / 20;
   let wheelTarget = 0, wheelAngle = 0, pawlLift = 0, boltOut = 0, boltTarget = 0, boltHold = 0, tumble = 0;
+  // the key: rest pose, and the pose in the keyhole (its shaft along the lock's own depth)
+  const K = lock.key, rest = { p: K.position.clone(), q: K.quaternion.clone() };
+  const inQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0)), turnQ = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0);
+  const inP = new THREE.Vector3(-1.75, -1.43, 1.15), offP = new THREE.Vector3(-1.75, -1.43, 2.6), tmpP = new THREE.Vector3();
+  const coinAt = lock.coin.position.clone(), INK = inkC.clone().convertLinearToSRGB(), NO = no ? new THREE.Color(no).convertLinearToSRGB() : INK;
+  let keyT = 0, keyGoal = 0, turn = 0, turnGoal = 0, red = 0, lift = 0, liftGoal = 0, bare = false, busy = false, clock = 0;
   function pulse(kind) {
-    if (kind === "pass") { wheelTarget -= TOOTH; tumble = 1; }
-    else { boltTarget = 1; boltHold = 0.9; }
+    if (reduce && keyed) { // no motion: the ink alone answers
+      const c = kind === "refuse" ? NO : INK;
+      post.uniforms.ink.value.set(c.r, c.g, c.b); dirty = true;
+      return;
+    }
+    if (kind === "try") { keyGoal = 1; busy = true; red = 0; boltTarget = 0; boltHold = 0; return; }
+    if (kind === "rest") { keyGoal = 0; turnGoal = 0; busy = false; return; }
+    if (kind === "pass") {
+      wheelTarget -= TOOTH * (keyed ? 5 : 1); tumble = 1;
+      if (keyed) { busy = false; turnGoal = 1.5; liftGoal = 1; setTimeout(() => { keyGoal = 0; turnGoal = 0; if (!bare) liftGoal = 0; }, 1500); }
+    } else {
+      boltTarget = 1; boltHold = keyed ? 1.3 : 0.9;
+      if (keyed) { busy = false; red = 1.6; turnGoal = 0; keyGoal = 0; }
+    }
+  }
+  function empty(on) { bare = on; liftGoal = on ? 1 : 0; if (reduce) { lock.coin.visible = !on; dirty = true; } }
+  function moveKey(dt) {
+    clock += dt;
+    keyT += (keyGoal - keyT) * Math.min(1, dt * (keyGoal ? 5 : 7));
+    turn += (turnGoal - turn) * Math.min(1, dt * 8);
+    lift += (liftGoal - lift) * Math.min(1, dt * 3.5);
+    red = Math.max(0, red - dt);
+    const a = Math.min(1, keyT / 0.6), b = Math.max(0, (keyT - 0.6) / 0.4); // first to the keyhole, then in
+    tmpP.copy(offP).lerp(inP, b);
+    K.position.copy(rest.p).lerp(tmpP, a);
+    K.quaternion.copy(rest.q).slerp(inQ, a).multiply(turnQ.setFromAxisAngle(X, turn + (busy && keyT > 0.9 ? Math.sin(clock * 9) * 0.16 : 0)));
+    lock.coin.position.set(coinAt.x, coinAt.y + lift * 1.6, coinAt.z + lift * 1.4);
+    const size = 1 - Math.max(0, lift - 0.45) / 0.5;
+    lock.coin.visible = size > 0.08;
+    lock.coin.scale.setScalar(Math.max(0.08, size));
+    const c = INK.clone().lerp(NO, Math.min(1, red * 2));
+    post.uniforms.ink.value.set(c.r, c.g, c.b);
   }
 
   let visible = true;
@@ -466,6 +504,11 @@ export function mountLockPlate(host, numerals, { ink = "#17130e", onReady } = {}
       lock.bolt.position.x = 2.15 + boltOut * 1.05;
       lock.tumblers.forEach((t, i) => (t.rotation.z = Math.sin(Math.min(1, tumble * 1.3 + i * 0.05) * Math.PI) * 0.12 * (tumble > 0 ? 1 : 0)));
       lock.coin.rotation.y = 0.5 + wheelAngle * 0.6;
+      if (keyed) {
+        const was = keyT + turn + lift + red;
+        moveKey(dt);
+        if (busy || Math.abs(keyT + turn + lift + red - was) > 1e-4) dirty = true;
+      }
       if (Math.abs(wheelAngle + boltOut + pawlLift + tumble - before) > 1e-4) dirty = true;
     }
     if (dirty) {
@@ -477,5 +520,5 @@ export function mountLockPlate(host, numerals, { ink = "#17130e", onReady } = {}
   raf = requestAnimationFrame(frame);
   document.fonts?.ready.then(() => (dirty = true));
 
-  return { pulse, destroy() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); renderer.dispose(); } };
+  return { pulse, empty, destroy() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); renderer.dispose(); } };
 }

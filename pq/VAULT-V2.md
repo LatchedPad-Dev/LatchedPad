@@ -9,7 +9,8 @@ Status, 2026-12-07:
   - `signer/hot.*`, the hot signer: a random seed kept in that browser only, trades only.
   - The core test passes 3 of 3 against the contracts. The headless page test passes 4 of 4, including signing with the new key after a rotation. The v1 signer is unchanged (sha256 eb02f8a6…).
 - **Reviewed:** by the author only (audits/23): 2 medium, 2 low, all fixed with tests. A separate review is still required.
-- **Not done:** the separate review, symbolic proofs, a fork run.
+- **Separate review:** done (audits/24, 24a, 24b), every finding fixed.
+- **Symbolic proofs of I1 to I6:** done 2026-12-24, on the bytecode live on Elysium. No bug found. What they cover, what they assume and what they leave out is in `proofs/README.md`.
 
 Decisions taken with the recommended defaults:
 - F-1: build now.
@@ -130,4 +131,4 @@ A v2 vault is an EIP-1167 clone made by `LatchPQVaultFactoryV2`, with its whole 
 
 - Swaps on Uniswap v4 pools (today's LATCH pool is v4 with Montra's hook). The new LATCH's pool type is decided with the v6 pad.
 - A stateless emergency key for rotation (council A3, research).
-- The symbolic proofs of I1-I6 and a separate internal review. Both are required before a v2 vault holds anyone else's money.
+- Done since: the symbolic proofs of I1-I6 (`proofs/README.md`) and a separate internal review (audits/24). Both were required before a v2 vault holds anyone else's money.
