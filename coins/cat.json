@@ -1,0 +1,46 @@
+{
+  "name": "Latched Cat",
+  "symbol": "LCAT",
+  "address": null,
+  "pad": "0x4854E3372aD21ABc0F8D7EEB7B674f42F8B4BaaF",
+  "metadata": "https://latchedpad.com/meta/latched-cat.json",
+  "holderDropPct": 10,
+  "launch": {
+    "style": "fair"
+  },
+  "onChain": {
+    "stages": [
+      {
+        "fromMcapHype": 0,
+        "feePct": 1,
+        "creatorPct": 30,
+        "holdersPct": 50,
+        "burnPct": 0,
+        "poolPct": 20
+      }
+    ],
+    "ruleModules": 1,
+    "windows": [
+      0
+    ],
+    "loyalty": null
+  },
+  "site": {
+    "h": 96,
+    "tag": "The simple one",
+    "rows": [
+      [
+        "Wallet cap",
+        "1% to 3% over a day"
+      ],
+      [
+        "Buys",
+        "One every 30 seconds"
+      ],
+      [
+        "Fee",
+        "1%, half to holders"
+      ]
+    ]
+  }
+}

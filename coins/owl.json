@@ -1,0 +1,120 @@
+{
+  "name": "Latched Owl",
+  "symbol": "LOWL",
+  "address": null,
+  "pad": "0x4854E3372aD21ABc0F8D7EEB7B674f42F8B4BaaF",
+  "metadata": "https://latchedpad.com/meta/latched-owl.json",
+  "holderDropPct": 10,
+  "launch": {
+    "plan": {
+      "v": 1,
+      "by": "link",
+      "set": {
+        "rules": {
+          "cap": {
+            "capStart": 1,
+            "capEnd": 3,
+            "ramp": 86400
+          }
+        },
+        "mods": {
+          "cool": {
+            "coolMins": 10
+          },
+          "bundle": {
+            "bundleSecs": 30
+          }
+        },
+        "sniper": [
+          15,
+          10
+        ],
+        "fee": 2,
+        "split": [
+          20,
+          30,
+          0
+        ],
+        "loy": null,
+        "stages": [
+          [
+            50,
+            1.5,
+            20,
+            50,
+            0
+          ],
+          [
+            100,
+            1,
+            20,
+            50,
+            30
+          ]
+        ],
+        "win": {
+          "cool": [
+            0,
+            1
+          ],
+          "bundle": [
+            0,
+            2
+          ]
+        }
+      }
+    }
+  },
+  "onChain": {
+    "stages": [
+      {
+        "fromMcapHype": 0,
+        "feePct": 2,
+        "creatorPct": 20,
+        "holdersPct": 30,
+        "burnPct": 0,
+        "poolPct": 50
+      },
+      {
+        "fromMcapHype": 50,
+        "feePct": 1.5,
+        "creatorPct": 20,
+        "holdersPct": 50,
+        "burnPct": 0,
+        "poolPct": 30
+      },
+      {
+        "fromMcapHype": 100,
+        "feePct": 1,
+        "creatorPct": 20,
+        "holdersPct": 50,
+        "burnPct": 30,
+        "poolPct": 0
+      }
+    ],
+    "ruleModules": 2,
+    "windows": [
+      1,
+      2
+    ],
+    "loyalty": null
+  },
+  "site": {
+    "h": 97,
+    "tag": "The one that grows up",
+    "rows": [
+      [
+        "At launch",
+        "2% fee, 10-minute wait to sell"
+      ],
+      [
+        "At 50 HYPE",
+        "1.5% fee, the wait ends"
+      ],
+      [
+        "At 100 HYPE",
+        "1% fee, part of it burned"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "name": "Latched Inu",
+  "symbol": "LINU",
+  "address": null,
+  "pad": "0x4854E3372aD21ABc0F8D7EEB7B674f42F8B4BaaF",
+  "metadata": "https://latchedpad.com/meta/latched-inu.json",
+  "holderDropPct": 10,
+  "launch": {
+    "plan": {
+      "v": 1,
+      "by": "link",
+      "set": {
+        "rules": {
+          "cap": {
+            "capStart": 1,
+            "capEnd": 3,
+            "ramp": 86400
+          }
+        },
+        "mods": {
+          "bundle": {
+            "bundleSecs": 30
+          }
+        },
+        "sniper": [
+          15,
+          10
+        ],
+        "fee": 2,
+        "split": [
+          20,
+          60,
+          0
+        ],
+        "loy": [
+          2,
+          3600
+        ]
+      }
+    }
+  },
+  "onChain": {
+    "stages": [
+      {
+        "fromMcapHype": 0,
+        "feePct": 2,
+        "creatorPct": 20,
+        "holdersPct": 60,
+        "burnPct": 0,
+        "poolPct": 20
+      }
+    ],
+    "ruleModules": 1,
+    "windows": [
+      0
+    ],
+    "loyalty": {
+      "extraPct": 2,
+      "withinSecs": 3600
+    }
+  },
+  "site": {
+    "h": 97,
+    "tag": "The generous one",
+    "rows": [
+      [
+        "Fee",
+        "2%, most of it to holders"
+      ],
+      [
+        "Selling within an hour",
+        "2% extra, to holders"
+      ],
+      [
+        "Wallet cap",
+        "1% to 3% over a day"
+      ]
+    ]
+  }
+}

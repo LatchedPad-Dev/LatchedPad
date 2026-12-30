@@ -1,0 +1,7 @@
+{
+  "name": "Latched Turtle",
+  "symbol": "LTUR",
+  "description": "Latched Turtle, launched by the Latch team on Elysium. A wallet holding 0.05% of the supply (500,000 LTUR) can use LatchScan alerts: pick wallets and coins, and LatchScan tells you when they trade. 10% of the supply was set aside at launch for LATCH holders to claim within 30 days; what they don't claim is burned. A wallet can sell or send at most a quarter of its coins a day, and that limit never ends. After Latch's cut, half of the fee buys the coin back and burns it. The rules and fees are fixed in the contract.",
+  "image": "https://latchedpad.com/meta/latched-turtle.png",
+  "external_url": "https://latchedpad.com/alerts.html"
+}

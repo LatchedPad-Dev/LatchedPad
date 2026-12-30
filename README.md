@@ -83,6 +83,7 @@ app/             the site (ES modules, bundled with esbuild; no runtime CDN scri
 scan/            LatchScan: Latch index API, multichain market indexer, findings memory
 release/         release manifest signing (Ed25519 + ML-DSA-65; public keys in pubkeys.json) and how to verify the live site
 ops/             deploy-key watcher, integrity monitor, deploy steps
+coins/           the settings, drawings and launch links of the Latch team's next four coins (not launched yet)
 tools/           recompute and test a holder-drop list from the chain
 build/           the site's lockfile (npm ci); two builds from one commit produce identical files
 ```
